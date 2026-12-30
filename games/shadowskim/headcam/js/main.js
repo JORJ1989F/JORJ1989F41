@@ -17,7 +17,8 @@ export const G = {
   add(n, why) { this.score = Math.max(0, this.score + n); const p = el('div', n < 0 ? 'bad' : '', `${n > 0 ? '+' : ''}${Math.round(n)}  ${why || ''}`), b = $('#pops'); b.append(p); while (b.children.length > 4) b.firstChild.remove(); setTimeout(() => p.remove(), 1700); if (n > 0) A.ding(Math.min(12, (this._d = ((performance.now() - (this._dt || 0) < 2500 ? this._d : -2) || 0) + 2))); else A.bad(); this._dt = performance.now(); },
   flash(c = [1, 1, 1], a = 1) { R.flash.set(...c); R.flashA = a; },
   finish(o = {}) { if (this.state !== 'run') return; this.state = 'end'; const d = this.def, m = d.medal, v = o.value ?? (m.by === 'time' ? this.t : this.score); let md = 0; if (o.ok !== false) { const less = m.by === 'time' || m.low; md = (less ? v <= m.g : v >= m.g) ? 3 : (less ? v <= m.s : v >= m.s) ? 2 : (less ? v <= m.b : v >= m.b) ? 1 : 0; const p = best[d.id]; if (v <= 0) { } else if (!p || (less ? v < p.v : v > p.v)) { best[d.id] = { v, md: Math.max(md, p?.md || 0) }; store.set('best', best); o.pb = 1; } else if (md > p.md) { p.md = md; store.set('best', best); } } setTimeout(() => showEnd(o, v, md), o.delay ?? 900); },
-  fail(why) { this.finish({ ok: false, title: why, delay: 1300 }); }
+  // a crash still keeps half the points; the runs judged on time, distance or place are lost
+  fail(why) { if (this.def.medal.by === 'score' && this.score > 0) this.finish({ title: why, value: Math.round(this.score / 2), stats: [['Crashed', 'Half the points count']], delay: 1300 }); else this.finish({ ok: false, title: why, delay: 1300 }); }
 };
 const fmt = (v, by) => by === 'time' ? `${Math.floor(v / 60)}:${(v % 60).toFixed(2).padStart(5, '0')}` : by === 'm' ? v.toFixed(1) + ' m' : by === 'pos' ? v + ['', 'st', 'nd', 'rd', 'th', 'th', 'th', 'th'][v] : Math.round(v).toLocaleString('en');
 const MD = ['', 'Bronze', 'Silver', 'Gold'];

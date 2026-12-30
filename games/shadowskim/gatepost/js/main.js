@@ -156,10 +156,12 @@ const Mx=new THREE.Matrix4(),off=new THREE.Matrix4().makeTranslation(0,-SPEC.cg,
 function pose(){car.matrix(Mx).multiply(off);model.ext.matrix.copy(Mx);model.ext.matrixWorldNeedsUpdate=true;model.cockpit.g.matrix.copy(Mx);model.cockpit.g.matrixWorldNeedsUpdate=true;model.cockpit.inv.value.copy(Mx).invert();car.wh.forEach((w,i)=>{const m=model.wheels[i];m.g.position.set(w.x,SPEC.R-.075+w.c,w.z);m.g.rotation.y=i<2?-car.steer:0;m.sp.rotation.x=-w.rot});{const h=car.wh.reduce((a,w)=>a+w.c,0)/4-.075;model.shadow.position.y=h+.02;model.shadow.material.uniforms.k.value=car.air>0?clamp(1-car.air*3,.2,1):1}model.brake.visible=car.inp.brk>.08}
 const DT=1/300;
 function simulate(dt){acc=Math.min(acc+dt,.1);while(acc>=DT){acc-=DT;const s0=car.s||car.i;if(mode==='menu')pilot.drive(car);car.step(DT);if(mode==='run')gateCheck(s0,car.s)}}
+let wedge=0;
 export function tick(dt,draw=true){time2+=dt;U.time.value=time2;padPoll();const st={rain:S.weather===2?(reg().snow?.4:1):0,surf:T?T.def.surface:0,time:time2,trip:car?car.i-T.start:0,jolt,inside:true,wet:isWet(),scrape:scr};scr*=Math.exp(-dt*16);
   if(mode==='count'){readInput(dt);const o=cd;cd-=dt;const n=Math.ceil(cd);if(n!==cdn&&n>0&&n<=3){cdn=n;toast(String(n),n===3?STAGES[S.stage].name:'',850);snd.beep(660,.12);if(n===3)snd.say('Three. Two. One.',{rate:.95})}if(cd<=0){mode='run';car.hold=false;toast('Go','',700);snd.beep(1320,.35);snd.say('Go!',{cut:true,rate:1.3})}if(tel)car.inp.thr=.8;simulate(dt)}
   else if(mode==='run'){tel?tel(dt):readInput(dt);simulate(dt);if(car.i>=T.start)time+=dt;recT+=dt;while(recT>1/30){recT-=1/30;if(rec.length<30*600)record()}codriver();mouth(dt);const pr=(car.i-T.start)/T.length;if(!split&&pr>=.5){split=1;const d=time+pen-works()*(.5);$('split').textContent=(d<0?'−':'+')+Math.abs(d).toFixed(1)+' at half way'}
-    if(car.flip>1.6||car.lost||Math.abs(car.d)>60)recover();if(car.i>=T.finish)finish()}
+    // throttle or reverse held and nothing moves: wedged on a wall or a gatepost, so put the car back on the road
+    wedge=car.speed<.9&&car.speed>-.9&&(car.inp.thr>.3||car.inp.brk>.3)?wedge+dt:0;if(car.flip>1.6||car.lost||Math.abs(car.d)>60||wedge>3.2){wedge=0;recover()}if(car.i>=T.finish)finish()}
   else if(mode==='menu'){simulate(dt);if(car.i>=T.finish-30||car.flip>1||car.speed<1.2&&(tick.st=(tick.st||0)+dt)>4){tick.st=0;car.reset(T.start+30);car.v.set(0,0,-20).applyQuaternion(car.q);for(const w of car.wh)w.om=20/SPEC.R;car.gear=3;cut=true;tvc=null}}
   else if(mode==='replay'&&rec.length>10)playback(dt);
   if(!T||mode==='wait'||mode==='load')return;

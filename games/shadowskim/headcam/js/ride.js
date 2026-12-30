@@ -34,7 +34,7 @@ export class Rider {
   get s() { return this.W.tr.s(this.p.z); } get la() { return this.W.tr.lat(this.p.x, this.p.z); } get spd() { return this.v.length(); }
   step(dt, x = I.x, y = I.y) {
     const n = 2, h = dt / n; if (this.crash > 0) { this.crash -= dt; const k = Math.exp(-1.4 * dt); this.v.multiplyScalar(k); this.v.y -= 9.8 * dt; this.p.addScaledVector(this.v, dt); const g = this.W.H(this.p.x, this.p.z); if (this.p.y < g) { this.p.y = g; this.v.y = Math.abs(this.v.y) * .2; } if (this.crash <= 0) { this.put(Math.max(1, this.s - (this.o.back || 4)), this.o.backV || 5, clamp(this.la, -this.W.tr.w(this.s) * .4, this.W.tr.w(this.s) * .4)); this.crash = 0; this.safe = 1.2; R.cut = 1; } this.orient(dt); return; }
-    this.safe = Math.max(0, (this.safe || 0) - dt); for (let i = 0; i < n; i++) this.sub(h, x, y); this.orient(dt);
+    this.safe = Math.max(0, (this.safe || 0) - dt); for (let i = 0; i < n; i++) this.sub(h, x, y); this.orient(dt); this.guard(dt, y);
     if (!this.safe) { const t = this.W.forest?.hit(this.p.x, this.p.z, .28); if (t && this.p.y < t.y + t.s * 9) this.fall('Hit a tree'); const k = this.W.hitRock(this.p.x, this.p.y, this.p.z, .2); if (k) { if (k.s < .55 && this.type !== 'ski') { this.v.y += 1.6; this.v.multiplyScalar(.93); this.shk = .5; } else if (this.spd > 3) this.fall('Hit a rock'); } }
   }
   sub(dt, ix, iy) {
@@ -48,6 +48,12 @@ export class Rider {
       v.y -= g * dt; v.multiplyScalar(1 - o.k * .5 * v.length() * dt); p.addScaledVector(v, dt); this.airT += dt; this.alt = p.y - W.H(p.x, p.z); if (this.airT > .22 || this.sp || this.fl) { this.sp = damp(this.sp, -ix * o.spin, Math.abs(ix) > .1 ? 5 : 2.2, dt); this.fl = damp(this.fl, -iy * o.flip, Math.abs(iy) > .1 ? 4 : 2.6, dt); } this.yaw += this.sp * dt; this.spA += this.sp * dt; this.pit += this.fl * dt; this.flA += this.fl * dt; if (Math.abs(iy) < .1) { const t = Math.atan2(v.y, Math.hypot(v.x, v.z)); this.pit += wrapA(t * .9 - this.pit) * (1 - Math.exp(-2.6 * dt)); } if (Math.abs(ix) < .1) { const t = Math.atan2(-v.x, -v.z); let e = wrapA(t - this.yaw); if (o.tuck && Math.abs(e) > 2) e = wrapA(e + Math.PI); this.yaw += e * (1 - Math.exp(-3 * dt)); }
       const h = W.H(p.x, p.z); if (p.y <= h) { p.y = h; this.land(); }
     }
+  }
+  // stuck in a hole, slid back down the hill or lost in the woods: after three seconds you are put back on the course, moving
+  guard(dt, y) {
+    const s = this.s, tr = this.W.tr; if (s > (this.far ?? -1e9)) { this.far = s; this.lost = Math.max(0, (this.lost || 0) - dt * 3); } if (this.G.state !== 'run' || this.air || this.G.t < 6 || this.G.def.id === 'hillclimb') return;
+    const bad = this.spd < 1.4 && y >= 0 || s < this.far - 60 || Math.abs(this.la) > tr.w(s) + 60; this.lost = bad ? (this.lost || 0) + dt : Math.max(0, (this.lost || 0) - dt); if (this.lost < 3) return;
+    this.lost = 0; this.put(Math.max(2, this.far - 6), Math.max(6, this.o.backV || 5), 0); this.safe = 1.5; R.cut = 1; this.G.msg('Back on course', 'You were stuck', 1400);
   }
   launch() { this.airT = 0; this.sp = this.fl = 0; this.spA = this.flA = 0; this.y0 = this.p.y; this.x0 = this.p.clone(); }
   land() { const { v, N, W, p, o } = this; W.T.n(p.x, p.z, .8, N); const im = -v.dot(N), sp = Math.asin(clamp(-(-Math.sin(this.yaw) * N.x - Math.cos(this.yaw) * N.z) / 1, -1, 1)) * 1, e = Math.abs(wrapA(this.pit - sp)), vy = Math.atan2(-v.x, -v.z); let dy = Math.abs(wrapA(this.yaw - vy)); if (o.tuck && dy > Math.PI / 2) { dy = Math.PI - dy; this.yaw += Math.PI; } this.air = 0; const T = this.airT; if (T > .35) { this.susp = -clamp(im * .035, 0, .35); this.shk = clamp(im * .09, 0, 1.2); A.hit(clamp(im * .07, .1, .7), 70, .3); }
