@@ -30,7 +30,18 @@ function bodyGeo(){const g=new Geo(),zs=[];for(let z=-2.12;z<=2.1201;z+=.04)zs.p
   // weld normals along the centre line
   return o}
 
-export function buildCar(M,F){
+// What a thing is made of, worked out from its place in its own space: vinyl grain, leather creases, scuffed steel, woven cloth, gel-coat.
+const FEEL={vinyl:[46.,.0032,.07,.16],leather:[21.,.012,.22,.12],metal:[15.,.003,.30,.16],cloth:[52.,.010,.20,.06],gel:[7.,.0012,.10,.10],rubber:[26.,.008,.22,.24]};
+const FEELF=`float feelH(vec3 p,vec3 n,float s,out vec3 w){vec3 a=abs(n);a=a*a*a;a/=a.x+a.y+a.z;vec3 q=p*s;w=texture2D(tFl,q.zy*.13).rgb*a.x+texture2D(tFl,q.xz*.13).rgb*a.y+texture2D(tFl,q.xy*.13).rgb*a.z;vec3 f=texture2D(tFl,q.zy).rgb*a.x+texture2D(tFl,q.xz).rgb*a.y+texture2D(tFl,q.xy).rgb*a.z;return f.r*.6+f.g*.4;}`;
+let FT=null;
+function feelPatch(s,k){const v=FEEL[k];s.uniforms.tFl={value:FT};s.vertexShader='varying vec3 fP,fN;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfP=position;fN=normal;');
+  s.fragmentShader='varying vec3 fP,fN;uniform sampler2D tFl;float fH;vec3 fW;\n'+FEELF+'\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    fH=feelH(fP,normalize(fN),${v[0].toFixed(1)},fW);{float nk=smoothstep(3.5,.6,length(vViewPosition));diffuseColor.rgb*=1.+(fH-.5)*${(v[2]*2).toFixed(2)}*nk;diffuseColor.rgb*=.84+.32*fW.g;float dst=${v[3].toFixed(2)}*smoothstep(.45,.75,fW.r)*clamp(.25+normalize(fN).y,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.17,.15,.125),dst);}`)
+   .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor*(.72+.56*fW.b),.05,1.);`)
+   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+    {float k=smoothstep(3.,.4,length(vViewPosition));if(k>0.){vec3 dx=dFdx(vViewPosition),dy=dFdy(vViewPosition),r1=cross(dy,normal),r2=cross(normal,dx);float d=dot(dx,r1),h=fH*${v[1].toFixed(4)};vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2);normal=normalize(abs(d)*normal-k*.5*g);}}`);
+  }
+export function buildCar(M,F){FT=M.noise.map;
   const ext=new THREE.Group(),out={ext},P=(c,ro,me=0,env=1,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:ro,metalness:me,envMapIntensity:env,vertexColors:true,...o});
   const paint=new THREE.MeshPhysicalMaterial({color:0xffffff,roughness:.42,metalness:0,clearcoat:.9,clearcoatRoughness:.06,envMapIntensity:.9});
   paint.userData.u={dirt:{value:.35}};
@@ -47,8 +58,11 @@ export function buildCar(M,F){
      c*=1.-.86*g;
      vec3 nn=texture2D(tN,vec2(vL.z*.42+vL.x*.3,vL.y*.9+vL.x*.2)).rgb;float n2=texture2D(tN,vL.zy*vec2(3.,2.)+vL.x).r;
      drt=dirt*clamp(smoothstep(.66,.20,vL.y+(nn.r-.5)*.5)*1.15+smoothstep(.52,.72,nn.g)*.25+.05,0.,1.)*(.55+.9*n2);
-     c=mix(c,vec3(.115,.092,.062),clamp(drt,0.,.93));diffuseColor.rgb=c;`)
+     float ar=min(length(vL.yz-vec2(.31,-1.27)),length(vL.yz-vec2(.31,1.25)));drt=max(drt,dirt*1.25*smoothstep(.62,.37,ar)*sd*(.4+.8*n2));float chip=smoothstep(.70,.76,texture2D(tN,vL.zy*vec2(6.,5.)+vL.x*3.).g)*smoothstep(-1.7,-2.05,vL.z)*.8;c=mix(c,vec3(.22,.21,.20),chip);
+     c=mix(c,vec3(.115,.092,.062)*(.8+.5*nn.b),clamp(drt,0.,.93));diffuseColor.rgb=c;`)
      .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(roughness,.95,clamp(drt*1.6,0.,1.));')
+     .replace('#include <clearcoat_normal_fragment_begin>',`#include <clearcoat_normal_fragment_begin>
+     {float h=texture2D(tN,vL.xz*9.+vL.y*7.).r*.0016,k=smoothstep(6.,1.,length(vViewPosition));vec3 dx=dFdx(vViewPosition),dy=dFdy(vViewPosition),r1=cross(dy,normal),r2=cross(normal,dx);float d=dot(dx,r1);clearcoatNormal=normalize(abs(d)*clearcoatNormal-k*.5*sign(d)*(dFdx(h)*r1+dFdy(h)*r2));}`)
      .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.clearcoat*=1.-clamp(drt*1.8,0.,1.);')};
   const bg=bodyGeo();out.body=new THREE.Mesh(bg,paint);ext.add(out.body);out.rest=bg.attributes.position.array.slice();
   const black=P(0x0c0d0e,.72,0,.5),rub=P(0x111213,.9,0,.25),chrome=P(0xb9bdc0,.22,.9,1),lens=P(0xe8ecec,.06,.1,1.6),red=P(0x8c0f0a,.25,0,1),amber=P(0xc96a10,.25,0,1),blackin=P(0x070808,.95,0,.1,{side:THREE.DoubleSide});
@@ -101,7 +115,7 @@ export function buildCar(M,F){
 function buildCockpit(M,car){
   const G=new THREE.Group(),o={g:G},P=(c,ro,me=0,env=.5,x={})=>new THREE.MeshStandardMaterial({color:c,roughness:ro,metalness:me,envMapIntensity:env,vertexColors:true,...x});
   const cl=(c)=>new THREE.MeshStandardMaterial({color:c,map:M.cloth.map,normalMap:M.cloth.nrm,normalScale:new THREE.Vector2(1.1,1.1),roughness:.95,envMapIntensity:.35,vertexColors:true});
-  const trim=P(0x37342f,.78,0,.85),trim2=P(0x24221f,.92,0,.6),metal=P(0xa6a9ac,.30,.85,1.0),cage=P(0x2c3034,.42,.25,1.0),white=P(0xd9d7cf,.6),dkm=P(0x2a2c2e,.55,.3,.6);
+  const F=(m,k)=>{m.userData.feel=k;return m};const trim=F(P(0x37342f,.74,0,.85),'vinyl'),trim2=F(P(0x24221f,.90,0,.6),'rubber'),metal=F(P(0xa6a9ac,.30,.85,1.0),'metal'),cage=F(P(0x2c3034,.42,.25,1.0),'gel'),white=P(0xd9d7cf,.6),dkm=F(P(0x2a2c2e,.55,.3,.6),'metal');
   const D=new Geo(),H=new Geo(),W=new Geo(),C=new Geo(),MT=new Geo(),K=new Geo();
   // dash: a flat-topped slab, as plain as they came
   D.add(rbox(1.42,.035,.40,.015),T4(0,.905,-.44));D.add(rbox(1.40,.24,.10,.03),T4(0,.775,-.295,1,1,1,-.10));D.add(rbox(1.40,.05,.05,.024),T4(0,.898,-.262));D.add(rbox(.42,.20,.05,.03),T4(-.36,.80,-.232,1,1,1,-.12));D.add(rbox(.44,.17,.03,.012),T4(.0,.775,-.243,1,1,1,-.10),1.15);D.add(rbox(.5,.09,.18,.03),T4(.42,.655,-.32),.8);
@@ -128,18 +142,19 @@ function buildCockpit(M,car){
   G.add(D.mesh(trim),H.mesh(trim2),W.mesh(white),C.mesh(cage),MT.mesh(metal),K.mesh(dkm));
   // ---- wheel
   const sw=new THREE.Group();sw.position.set(-.36,.775,-.085);sw.rotation.x=-.36;const SR=.172;const S=new Geo(),S2=new Geo();S.add(new THREE.TorusGeometry(SR,.0145,14,56),new THREE.Matrix4());for(const a of[0,Math.PI,-Math.PI/2]){S2.add(rbox(.145,.030,.006,.0028),new THREE.Matrix4().makeRotationZ(a).multiply(T4(.095,0,-.012,1,1,1,0,.10)),1)}S2.add(new THREE.CylinderGeometry(.036,.040,.02,26),T4(0,0,-.008,1,1,1,Math.PI/2));
-  const rimM=P(0x141414,.78,0,.4),spk=P(0x3a3c3e,.45,.6,.7);const turn=new THREE.Group();turn.add(S.mesh(rimM),S2.mesh(spk));{const h=new THREE.Mesh(new THREE.CircleGeometry(.017,20),P(0xc9c7bd,.5));h.geometry.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(66).fill(1),3));h.position.z=.0032;turn.add(h)}sw.add(turn);G.add(sw);o.turn=turn;o.sw=sw;{const c=new Geo();cyl(c,V(-.36,.775,-.10),V(-.36,.72,-.27),.026,.03);G.add(c.mesh(trim2))}
+  const rimM=F(P(0x1a1918,.62,0,.6),'leather'),spk=P(0x3a3c3e,.45,.6,.7);const turn=new THREE.Group();turn.add(S.mesh(rimM),S2.mesh(spk));{const h=new THREE.Mesh(new THREE.CircleGeometry(.017,20),P(0xc9c7bd,.5));h.geometry.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(66).fill(1),3));h.position.z=.0032;turn.add(h)}sw.add(turn);G.add(sw);o.turn=turn;o.sw=sw;{const c=new Geo();cyl(c,V(-.36,.775,-.10),V(-.36,.72,-.27),.026,.03);G.add(c.mesh(trim2))}
   // ---- gear lever
   const lev=new THREE.Group();lev.position.set(-.02,.50,.10);{const l=new Geo();cyl(l,V(0,0,0),V(0,.20,-.015),.007,.006);G.add(lev);lev.add(l.mesh(metal));const k=new Geo();k.add(new THREE.SphereGeometry(.024,16,12),T4(0,.215,-.016));k.add(new THREE.CylinderGeometry(.018,.07,.09,18),T4(0,.03,0));lev.add(k.mesh(P(0x101112,.5)))}o.lev=lev;
   // ---- crew
-  const red=new THREE.MeshStandardMaterial({color:0xd62a20,roughness:.9,envMapIntensity:.35,vertexColors:true,normalMap:M.cloth.nrm,normalScale:new THREE.Vector2(.5,.5)}),blue=cl(0x3458b0),grey=cl(0xc9c8c2),skin=P(0xc08a6c,.62,0,.4),redc=cl(0xb52a2a);
+  const red=new THREE.MeshStandardMaterial({color:0xb8231b,roughness:.74,envMapIntensity:.35,vertexColors:true,normalMap:M.cloth.nrm,normalScale:new THREE.Vector2(.5,.5)}),blue=cl(0x3458b0),grey=cl(0xc9c8c2),skin=F(P(0xc08a6c,.55,0,.5),'leather'),redc=cl(0xb52a2a);
   // gloves: fingers wrapped round a bar lying along local x; wrist leaves along +z (towards the driver) and slightly down
+  F(red,'leather');
   const glove=(mir)=>{const g=new Geo();const R=.0145+.0095,fr=.0098;for(let f=0;f<4;f++){const x=(f-1.5)*.0205;let pr=null;for(let k=0;k<=6;k++){const a=lerp(1.25,-2.7,k/6),q=V(x,Math.sin(a)*R*(k===0?1.5:1),Math.cos(a)*R*(k===0?1.35:1));const rr=fr*(f===3?.88:1)*(k>4?.93:1);g.add(new THREE.SphereGeometry(rr,10,8),T4(q.x,q.y,q.z),.8+.2*Math.sin(a*.5+1));if(pr)cyl(g,pr,q,rr,rr,.88,10,false);pr=q}g.add(new THREE.SphereGeometry(fr*1.12,10,8),T4(x,Math.sin(1.25)*R*1.5+.002,Math.cos(1.25)*R*1.4+.003))}
     // back of the hand, thumb, cuff
     g.add(rbox(.088,.030,.075,.0145),T4(0,.026,.050,1,1,1,.42));g.add(rbox(.078,.036,.05,.017),T4(0,.008,.082,1,1,1,.42));const t0=V(mir*.044,.012,.060),t1=V(mir*.052,.018,.026),t2=V(mir*.040,.022,-.004),t3=V(mir*.022,.018,-.018);cyl(g,t0,t1,.0145,.0125,.95,10);cyl(g,t1,t2,.0125,.0112,.95,10);cyl(g,t2,t3,.0112,.0095,.95,10);for(const[t,r]of[[t0,.0145],[t1,.0125],[t2,.0112],[t3,.0096]])g.add(new THREE.SphereGeometry(r,10,8),T4(t.x,t.y,t.z));
     cyl(g,V(0,-.002,.090),V(0,-.036,.150),.031,.037,1,18);g.add(new THREE.TorusGeometry(.037,.0045,8,20),T4(0,-.036,.150,1,1,1,.52),.8);const m=g.mesh(red);const G2=new THREE.Group();G2.add(m);return G2};
   o.hl=glove(1);o.hr=glove(-1);G.add(o.hl,o.hr);
-  const limb=(r0,r1,mat)=>{const g=new THREE.CylinderGeometry(r1,r0,1,22,14,false),Q=g.attributes.position;for(let i=0;i<Q.count;i++){const y=Q.getY(i),k=1+.10*noise(y*9+r0*90,Math.atan2(Q.getX(i),Q.getZ(i))*1.4)+.05*noise(y*24,Q.getX(i)*50);Q.setX(i,Q.getX(i)*k);Q.setZ(i,Q.getZ(i)*k)}g.computeVertexNormals();g.translate(0,.5,0);const c=new Float32Array(Q.count*3).fill(1);g.setAttribute('color',new THREE.BufferAttribute(c,3));const m=new THREE.Mesh(g,mat);G.add(m);return m};
+  const limb=(r0,r1,mat)=>{const g=new THREE.CylinderGeometry(r1,r0,1,30,34,false),Q=g.attributes.position;for(let i=0;i<Q.count;i++){const y=Q.getY(i),an=Math.atan2(Q.getX(i),Q.getZ(i)),bu=1-smooth(0,.30,Math.min(y+.5,.5-y)),k=1+.10*noise(y*9+r0*90,an*1.4)+.06*noise(y*24+an*1.1,Q.getX(i)*50)+(.03+.06*bu)*Math.pow(Math.max(0,Math.sin(y*38+an*1.7+r0*200)),2);Q.setX(i,Q.getX(i)*k);Q.setZ(i,Q.getZ(i)*k)}g.computeVertexNormals();g.translate(0,.5,0);const c=new Float32Array(Q.count*3).fill(1);g.setAttribute('color',new THREE.BufferAttribute(c,3));const m=new THREE.Mesh(g,mat);G.add(m);return m};
   const ball=(r,mat)=>{const g=new THREE.SphereGeometry(r,20,14);g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*3).fill(1),3));const m=new THREE.Mesh(g,mat);G.add(m);return m};
   o.arms=[-1,1].map(s=>({s,sh:V(-.37+s*.175,.885,.42),u:limb(.062,.052,s<0?blue:blue),f:limb(.050,.036,blue),e:ball(.0525,blue),hand:s<0?o.hl:o.hr}));
   // legs, torsos, helmet edge
@@ -147,7 +162,7 @@ function buildCockpit(M,car){
   for(const s of[-1,1]){st(V(-.36+s*.09,.50,.42),V(-.36+s*.13,.60,-.02),.088,.066,blue);const k=ball(.068,blue);k.position.set(-.36+s*.13,.60,-.02);st(V(-.36+s*.13,.60,-.02),V(-.36+s*.09,.34,-.36),.064,.05,blue);
     st(V(.38+s*.09,.48,.42),V(.38+s*.10,.565,-.02),.086,.066,blue);const k2=ball(.068,blue);k2.position.set(.38+s*.10,.565,-.02);st(V(.38+s*.10,.565,-.02),V(.38+s*.09,.33,-.38),.064,.05,blue)}
   {const g=new Geo();g.add(new THREE.SphereGeometry(1,26,20),T4(-.40,.80,.475,.205,.27,.125));const m=g.mesh(grey);G.add(m);for(const s of[-1,1]){const q=ball(.070,grey);q.position.set(-.37+s*.165,.90,.43)}}
-  o.helm=new THREE.Group();{const g=new Geo();g.add(new THREE.SphereGeometry(.150,34,24),T4(0,0,0,1,1.04,1.12));const m=g.mesh(P(0xe9e7e0,.22,0,.9));o.helm.add(m);const v=new Geo();v.add(rbox(.255,.10,.12,.04),T4(0,.0,-.112));v.add(new THREE.CylinderGeometry(.04,.04,.31,22),T4(0,-.02,.01,1,1,1,0,0,Math.PI/2));o.helm.add(v.mesh(P(0x121315,.35)));o.helm.position.set(-.40,1.125,.36);G.add(o.helm)}
+  o.helm=new THREE.Group();{const g=new Geo();g.add(new THREE.SphereGeometry(.150,34,24),T4(0,0,0,1,1.04,1.12));const m=g.mesh(F(P(0xe9e7e0,.20,0,1.0),'gel'));o.helm.add(m);{const b=new Geo();for(const s of[-1,1])b.add(new THREE.TorusGeometry(.1535,.0045,6,40,2.5),T4(s*.034,.0,.012,1,1.04,1.12,0,Math.PI/2,0).multiply(new THREE.Matrix4().makeRotationZ(.32)));b.add(new THREE.TorusGeometry(.128,.0085,8,40),T4(0,-.075,.0,1,1.12,1,Math.PI/2));o.helm.add(b.mesh(P(0xb5251d,.35,0,.8)));}const v=new Geo();v.add(rbox(.255,.10,.12,.04),T4(0,.0,-.112));v.add(new THREE.CylinderGeometry(.04,.04,.31,22),T4(0,-.02,.01,1,1,1,0,0,Math.PI/2));o.helm.add(v.mesh(P(0x121315,.35)));o.helm.position.set(-.40,1.125,.36);G.add(o.helm)}
   // ---- pace notes
   const book=new THREE.Group();book.position.set(.375,.665,.115);book.rotation.set(-.98,.0,-.10,'YXZ');o.book=book;{
     o.page=signTexture(512,680,()=>{});const pg=new THREE.Mesh(new THREE.PlaneGeometry(.175,.232,6,6),new THREE.MeshStandardMaterial({map:o.page,roughness:.9,envMapIntensity:.5}));{const q=pg.geometry.attributes.position;for(let i=0;i<q.count;i++)q.setZ(i,.012*Math.sin((q.getX(i)/.175+.5)*2.6)+.004*Math.sin(q.getY(i)*20));pg.geometry.computeVertexNormals()}
@@ -174,9 +189,9 @@ function buildCockpit(M,car){
   o.wip=[-.42,.17].map(x=>{const g=new THREE.Group();g.position.set(x,.925,-.665);const w=new Geo();cyl(w,V(0,0,0),V(.40,.012,.0),.006,.004);w.box(.44,.012,.010,.28,.004,.004,.6);const m=w.mesh(P(0x0a0b0c,.6));g.add(m);G.add(g);const inc=new THREE.Quaternion().setFromAxisAngle(V(1,0,0),-1.02);g.userData={inc,m};g.quaternion.copy(inc);return g});
   // the cabin is lit through its windows: darker low down and on faces turned away from the glass
   o.inv={value:new THREE.Matrix4()};const seen=new Set();
-  G.traverse(q=>{if(!q.isMesh)return;q.castShadow=false;q.receiveShadow=false;const m=q.material;if(!m.isMeshStandardMaterial||seen.has(m))return;seen.add(m);m.onBeforeCompile=s=>{s.uniforms.cInv=o.inv;s.vertexShader='uniform mat4 cInv;varying vec3 cP,cN;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ncP=(cInv*modelMatrix*vec4(transformed,1.)).xyz;cN=mat3(cInv)*mat3(modelMatrix)*objectNormal;');
-    s.fragmentShader='varying vec3 cP,cN;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`{vec3 n=normalize(cN);float k=.30+.62*max(0.,-n.z)+.34*max(0.,n.y)+.30*abs(n.x);float hgt=mix(.22,1.,smoothstep(.42,.90,cP.y))*mix(1.,.45,smoothstep(1.16,1.27,cP.y));float inb=smoothstep(-.62,-.45,cP.z);outgoingLight*=mix(1.,k*hgt*1.18,inb);}
-     #include <opaque_fragment>`)};m.customProgramCacheKey=()=>'cab'+(m.map?1:0)+(m.normalMap?1:0)});
+  G.traverse(q=>{if(!q.isMesh)return;q.castShadow=false;q.receiveShadow=false;const m=q.material;if(!m.isMeshStandardMaterial||seen.has(m))return;seen.add(m);const fk=m.userData.feel;m.onBeforeCompile=s=>{if(fk)feelPatch(s,fk);s.uniforms.cInv=o.inv;s.vertexShader='uniform mat4 cInv;varying vec3 cP,cN;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ncP=(cInv*modelMatrix*vec4(transformed,1.)).xyz;cN=mat3(cInv)*mat3(modelMatrix)*objectNormal;');
+    s.fragmentShader='varying vec3 cP,cN;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`{vec3 n=normalize(cN);float k=.30+.62*max(0.,-n.z)+.34*max(0.,n.y)+.30*abs(n.x);float hgt=mix(.22,1.,smoothstep(.42,.90,cP.y))*mix(1.,.45,smoothstep(1.16,1.27,cP.y));float inb=smoothstep(-.62,-.45,cP.z);float edge=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);outgoingLight*=mix(1.,k*hgt*1.45,inb);outgoingLight+=diffuseColor.rgb*inb*(.05+.16*edge)*hgt;}
+     #include <opaque_fragment>`)};m.customProgramCacheKey=()=>'cab'+(m.map?1:0)+(m.normalMap?1:0)+(fk||'')});
   o.pose={shift:0,l:V(),r:V()};o.lean=0;o.steerVis=0;
   const tmp=V(),el=V(),ax=V();
   o.update=(c,dt,st)=>{ // c: car state, st: {rain,time,trip}

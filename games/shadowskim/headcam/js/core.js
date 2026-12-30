@@ -25,8 +25,10 @@ export function fbm(x, y, o = 4) { let a = .5, t = 0; for (let i = 0; i < o; i++
 export const U = {
   uTime: { value: 0 }, uSun: { value: V(.4, .6, .3).normalize() }, uSunCol: { value: V(1, 1, 1) }, uSky: { value: null },
   uFog: { value: new THREE.Vector4(2e-5, 2e-4, 0, 1) }, uFogMul: { value: V(1, 1, 1) }, uFogExt: { value: V(.75, 1, 1.45) }, uFogFlat: { value: new THREE.Vector4(0, 0, 0, 0) },
-  uNoise: { value: null }, uCloudSh: { value: new THREE.Vector4(0, .00045, 0, 0) }, uCaus: { value: 0 }, uWaterY: { value: -1e5 }, uAmb: { value: V(.3, .4, .5) }, uSkyRot: { value: 0 }, uFrm: { value: 0 }, uCam: { value: V() }
+  uNoise: { value: null }, uCloudSh: { value: new THREE.Vector4(0, .00045, 0, 0) }, uCaus: { value: 0 }, uWaterY: { value: -1e5 }, uAmb: { value: V(.3, .4, .5) }, uSkyRot: { value: 0 }, uFrm: { value: 0 }, uCam: { value: V() }, uCov: { value: new THREE.Vector4(0, 0, 0, 0) }
 };
+// what the day leaves on clothes and machines: snow, dust or spray, on top of things and in the folds
+const COVER = 'float cover(float n,float up){return uCov.a*smoothstep(.585,.80,n*.84+up*.22);}\n';
 export const FOG_GLSL = `
 uniform samplerCube uSky; uniform sampler2D uNoise; uniform vec4 uFog,uFogFlat,uCloudSh; uniform vec3 uFogMul,uFogExt,uSun,uSunCol,uAmb; uniform float uTime,uCaus,uWaterY;
 vec4 nzq(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return textureLod(uNoise,(i+f+.5)/256.,0.);}
@@ -95,7 +97,7 @@ export function patch(m, o = {}) {
         #endif
         vWN=normalize(mat3(modelMatrix)*wnn);
         ${o.ve || ''}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vOP; varying vec3 vWN;\n' + FOG_GLSL + (o.fs || ''))
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vOP; varying vec3 vWN; uniform vec4 uCov;\n' + COVER + FOG_GLSL + (o.fs || ''))
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + (o.fc || ''))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (o.fn || ''))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (o.fr || ''))
@@ -216,7 +218,7 @@ export function initRenderer(cv) {
     float lm=texture2D(ex,vec2(.5)).r;float ak=clamp(pow(.40/max(lm*expo,.004),.66),.62,2.6);c*=expo*mix(1.,ak,ae)*tint; vec2 vv=(vUv-.5)*vec2(1.,.85); c*=1.-vig*smoothstep(.12,.85,dot(vv,vv)*2.2);
     c=mix(c,flash,flashA);
     // the sun in the lens: a soft veil, a thin halo and a few ghosts along the line through the middle of the picture
-    float flr=flare*texture2D(fl,vec2(.5)).r;if(flr>.002){vec2 ar=vec2(res.x/res.y,1.),sp=(sunP-.5)*ar,pp=(vUv-.5)*ar;float r=length(pp-sp);vec3 f=vec3(1.,.86,.66)*(.16*exp(-r*2.6)+.10*exp(-r*7.));float hl=abs(r-.40);f+=vec3(.42,.34,.55)*smoothstep(.050,.0,hl)*.030+vec3(.70,.32,.12)*smoothstep(.020,.0,abs(r-.418))*.020;
+    float flr=flare*texture2D(fl,vec2(.5)).r;if(flr>.002){vec2 ar=vec2(res.x/res.y,1.),sp=(sunP-.5)*ar,pp=(vUv-.5)*ar;float r=length(pp-sp);vec3 f=vec3(1.,.86,.66)*(.085*exp(-r*2.8)+.10*exp(-r*7.));float hl=abs(r-.40);f+=vec3(.42,.34,.55)*smoothstep(.050,.0,hl)*.030+vec3(.70,.32,.12)*smoothstep(.020,.0,abs(r-.418))*.020;
       for(int i=0;i<5;i++){float k=float(i),s=-.35-.38*k+.11*k*k*.5;vec2 g=pp-sp*s;float R=.030+.028*mod(k*1.7,2.1);float q=length(g)/R;float disc=smoothstep(1.,.82,q)*(.35+.65*smoothstep(.2,1.,q));f+=mix(vec3(.25,.55,.40),vec3(.60,.34,.62),fract(k*.37))*disc*.022;}
       float st=pow(max(0.,1.-abs((pp-sp).y)*26.),3.)*exp(-abs((pp-sp).x)*2.3);f+=vec3(.45,.62,1.)*st*.05;
       // smears and dust on the glass only show against the light
@@ -250,7 +252,7 @@ export function draw(cut) {
   sv.copy(U.uSun.value).multiplyScalar(1e4).add(c.position).project(c); let sa = 0; c.getWorldDirection(sv2); if (sv2.dot(U.uSun.value) > 0 && R.shafts > 0) { sa = R.shafts * clamp(1.6 - Math.max(Math.abs(sv.x), Math.abs(sv.y))) * R.sunVis; }
   if (sa > .001) { mShaft.uniforms.t.value = rtB[0].texture; mShaft.uniforms.d.value = rtMain.depthTexture; mShaft.uniforms.s.value.set(sv.x * .5 + .5, sv.y * .5 + .5); pass(mShaft, rtS); }
   { const o = sv2.dot(U.uSun.value) > .1 && R.sunVis > .02 && U.uFogFlat.value.w < .5 ? 1 : 0, m = mSun.uniforms; m.d.value = rtMain.depthTexture; m.p.value = rtF[fi2].texture; m.s.value.set(o ? sv.x * .5 + .5 : -9, sv.y * .5 + .5); m.k.value = cutNow ? 1 : .22; m.a.value = R.W / R.H; fi2 = 1 - fi2; pass(mSun, rtF[fi2]); }
-  const u = mFinal.uniforms; u.t.value = H1.texture; u.fl.value = rtF[fi2].texture; u.sunP.value.set(sv.x * .5 + .5, sv.y * .5 + .5); u.sunC.value.copy(U.uSunCol.value).multiplyScalar(.30); u.flare.value = (R.flare ?? 1) * clamp(R.sunVis) * (sv2.dot(U.uSun.value) > .1 && U.uFogFlat.value.w < .5 ? 1 : 0); u.b.value = rtB[0].texture; u.d.value = rtMain.depthTexture; u.sh.value = rtS.texture; u.iVP.value.copy(IVP); u.res.value.set(R.W, R.H); u.time.value = U.uTime.value % 100;
+  const u = mFinal.uniforms; u.t.value = H1.texture; u.fl.value = rtF[fi2].texture; u.sunP.value.set(sv.x * .5 + .5, sv.y * .5 + .5); u.sunC.value.copy(U.uSunCol.value).multiplyScalar(.30); u.flare.value = (R.flare ?? 1) * (U.uCaus.value > 0 ? 0 : 1) * clamp(R.sunVis) * (sv2.dot(U.uSun.value) > .1 && U.uFogFlat.value.w < .5 ? 1 : 0); u.b.value = rtB[0].texture; u.d.value = rtMain.depthTexture; u.sh.value = rtS.texture; u.iVP.value.copy(IVP); u.res.value.set(R.W, R.H); u.time.value = U.uTime.value % 100;
   u.shafts.value = sa; u.near.value = c.near; u.far.value = c.far; u.blur.value = R.blur * Q.blur * (R.shut ?? 1) * (Q.level > 1 ? 1 : .8); u.fish.value = R.fish * Q.fish; const t = Math.tan(c.fov * rad / 2); u.th.value = Math.atan(t * Math.hypot(1, R.W / R.H)); u.bloom.value = R.bloom;
   u.ex.value = rtE[ei].texture; for (const k of ['ae', 'expo', 'sat', 'con', 'grain', 'vig', 'drops', 'wet', 'heat', 'under', 'nearBlur', 'flashA']) u[k].value = R[k];
   pass(mFinal, null); prevVP.copy(VP);
