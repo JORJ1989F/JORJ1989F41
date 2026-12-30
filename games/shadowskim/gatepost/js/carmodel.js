@@ -74,15 +74,29 @@ export function buildCar(M,F){FT=M.noise.map;
     // mirrors
     B.add(rbox(.115,.085,.08,.03),T4(s*.86,.995,-.42));B.box(.10,.02,.03,s*.79,.965,-.42);
     // side skirts, exhaust, tail
-    B.add(rbox(.05,.10,1.72,.02),T4(s*.80,.205,-.01));RR.add(rbox(.36,.12,.03,.015),T4(s*.50,.735,2.118));A.add(rbox(.10,.12,.032,.012),T4(s*.725,.735,2.112))}
-  B.add(rbox(1.58,.155,.14,.05),T4(0,.425,2.10));B.box(.64,.12,.02,0,.735,2.116,.8);PN.box(1.50,.46,.02,0,.66,2.100,1);I.box(1.4,.4,.02,0,.42,2.04,.7);cyl(C,V(-.46,.25,1.9),V(-.46,.25,2.2),.036,.036,1,16,false);
+    B.add(rbox(.05,.10,1.72,.02),T4(s*.80,.205,-.01));B.add(rbox(.50,.150,.030,.016),T4(s*.535,.735,2.112),.9);B.add(rbox(.075,.115,.035,.012),T4(s*.40,.452,2.172),.8);C.add(rbox(.030,.022,.02,.006),T4(s*.19,.612,2.122))}
+  B.add(rbox(1.58,.155,.14,.05),T4(0,.425,2.10));B.add(rbox(1.60,.030,.150,.014),T4(0,.425,2.106),1.7);PN.box(1.50,.46,.02,0,.66,2.100,1);I.box(1.4,.4,.02,0,.42,2.04,.7);cyl(C,V(-.46,.25,1.9),V(-.46,.25,2.19),.036,.036,.55,20,false);I.add(new THREE.CylinderGeometry(.033,.033,.01,18),T4(-.46,.25,2.176,1,1,1,Math.PI/2),.2);C.add(new THREE.TorusGeometry(.0355,.0035,8,22),T4(-.46,.25,2.19),.9);
+  cyl(I,V(-.50,.31,1.25),V(.50,.31,1.25),.045,.045,2.2,12);I.add(new THREE.SphereGeometry(.12,14,10),T4(0,.31,1.25),2);I.add(rbox(.86,.16,.36,.05),T4(.05,.33,1.80),2.4);
+  // the back panel: painted, with shut lines, a lock, badges, a plate and road dirt
+  {const w=1024,h=314,X=x=>(x+.75)/1.5*w,t=signTexture(w,h,g=>{g.fillStyle='#cfccc4';g.fillRect(0,0,w,h);g.fillStyle='#8f1510';g.fillRect(X(-.20),0,X(.20)-X(-.20),h);g.fillStyle='#16306b';for(const s of[-1,1])g.fillRect(X(s*.255)-13.5,0,27,h);
+      g.fillStyle='#17191b';g.fillRect(X(-.285),66,X(.285)-X(-.285),104);g.fillStyle='#e9c21c';g.fillRect(X(-.26),76,X(.26)-X(-.26),84);g.strokeStyle='#111';g.lineWidth=3;g.strokeRect(X(-.26)+3,79,X(.26)-X(-.26)-6,78);g.fillStyle='#111';g.font='700 72px "Barlow Condensed","Arial Narrow",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('GPV 83 X',w/2,120);
+      g.strokeStyle='rgba(12,12,13,.92)';g.lineWidth=4;g.beginPath();g.moveTo(X(-.66),0);g.lineTo(X(-.64),214);g.lineTo(X(.64),214);g.lineTo(X(.66),0);g.stroke();g.fillStyle='#b9bdc0';g.beginPath();g.arc(w/2,190,9,0,7);g.fill();g.fillStyle='#222';g.fillRect(w/2-1.5,184,3,12);
+      g.font='800 34px "Barlow Condensed","Arial Narrow",sans-serif';g.textAlign='left';g.fillStyle='#24262a';g.fillText('CORVANE',X(-.62),194);g.textAlign='right';g.fillStyle='#8f1510';g.fillText('240R',X(.62),194);g.font='700 25px "Barlow Condensed","Arial Narrow",sans-serif';g.textAlign='center';g.fillStyle='#f2efe6';g.fillRect(X(.40),236,150,40);g.fillStyle='#1c4a2c';g.fillText('HOLLIN OILS',X(.40)+75,257);g.fillStyle='#f2efe6';g.fillRect(X(-.60),236,150,40);g.fillStyle='#16306b';g.fillText('TARN TYRES',X(-.60)+75,257);
+      const d=g.createLinearGradient(0,80,0,h);d.addColorStop(0,'rgba(84,70,52,0)');d.addColorStop(1,'rgba(74,61,45,.62)');g.fillStyle=d;g.fillRect(0,0,w,h);for(let i=0;i<900;i++){const y=h-Math.pow(Math.abs(Math.sin(i*12.9898)*43758.5)%1,1.7)*h,x=Math.abs(Math.sin(i*78.233)*12543.7)%1*w,r=.6+Math.abs(Math.sin(i*3.7))*2.2;g.fillStyle=`rgba(62,50,36,${.15+.4*Math.abs(Math.sin(i*5.1))})`;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+      const e=g.createRadialGradient(X(-.46),h,4,X(-.46),h,150);e.addColorStop(0,'rgba(20,18,16,.72)');e.addColorStop(1,'rgba(20,18,16,0)');g.fillStyle=e;g.fillRect(0,0,w,h)});
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(1.5,.46),new THREE.MeshPhysicalMaterial({map:t,roughness:.5,clearcoat:.5,clearcoatRoughness:.2,envMapIntensity:.8}));m.position.set(0,.66,2.1112);ext.add(m);
+    // lamps: amber, red and clear behind one ribbed lens
+    const lt=signTexture(512,140,g=>{const seg=[[0,128,'#c4640c'],[128,392,'#8a0c08'],[392,512,'#c9ccca']];for(const[a,b,c]of seg){g.fillStyle=c;g.fillRect(a,0,b-a,140);const q=g.createRadialGradient((a+b)/2,64,4,(a+b)/2,64,(b-a)*.6);q.addColorStop(0,'rgba(255,240,220,.42)');q.addColorStop(1,'rgba(0,0,0,.38)');g.fillStyle=q;g.fillRect(a,0,b-a,140)}for(let x=0;x<512;x+=8){g.fillStyle='rgba(255,255,255,.17)';g.fillRect(x,0,3,140);g.fillStyle='rgba(0,0,0,.25)';g.fillRect(x+5,0,3,140)}for(let y=100;y<140;y+=9)for(let x=128;x<392;x+=9){g.fillStyle=(x+y)%2?'rgba(255,90,70,.35)':'rgba(40,0,0,.35)';g.fillRect(x,y,8,8)}g.fillStyle='rgba(10,10,11,.9)';for(const x of[126,390])g.fillRect(x,0,5,140);g.strokeStyle='rgba(12,12,13,1)';g.lineWidth=8;g.strokeRect(0,0,512,140)});
+    for(const s of[-1,1]){const q=new THREE.Mesh(new THREE.PlaneGeometry(.47,.128),new THREE.MeshPhysicalMaterial({map:lt,emissiveMap:lt,emissive:0x3a3a3a,roughness:.16,clearcoat:1,clearcoatRoughness:.04,envMapIntensity:1.1}));q.position.set(s*.535,.735,2.1285);if(s<0)q.scale.x=-1;q.material.side=THREE.DoubleSide;ext.add(q)}
+    // red rubber flaps behind the back wheels, a towing loop, and an aerial on the roof
+    const f=new Geo();for(const s of[-1,1])f.box(.25,.27,.007,s*.735,.21,1.66,1);f.add(new THREE.TorusGeometry(.036,.008,8,20,3.3),T4(.30,.345,2.17,1,1,1,0,0,3.05));ext.add(f.mesh(P(0x8a1712,.85,0,.4)));const an=new Geo();cyl(an,V(.30,1.31,.60),V(.30,1.80,.86),.0045,.0018,1,6);an.add(new THREE.CylinderGeometry(.016,.022,.03,12),T4(.30,1.318,.60));ext.add(an.mesh(black))}
   // boot spoiler
   B.add(rbox(1.42,.028,.24,.012),T4(0,1.075,2.02,1,1,1,-.13));for(const s of[-1,1])B.box(.03,.14,.2,s*.6,1.0,2.0);
   // under-floor and wheel housings, so nothing shows through
   I.box(1.02,.02,4.0,0,.30,0,.5);for(const z of[-1.27,1.25])for(const s of[-1,1]){I.box(.02,.42,.80,s*.50,.50,z,.4);I.box(.26,.02,.70,s*.62,.695,z,.4);for(const q of[-.39,.39])I.box(.25,.40,.02,s*.62,.46,z+q,.4)}
   // mud flaps
   for(const s of[-1,1])B.box(.22,.22,.008,s*.735,.235,-.83,1.2);
-  for(const[g,m]of[[PN,P(0xcbc9c3,.4,0,.8)],[B,black],[C,chrome],[L,lens],[RR,red],[A,amber],[I,blackin]]){const q=g.mesh(m);q.castShadow=true;ext.add(q)}
+  for(const[g,m]of[[PN,P(0xcbc9c3,.4,0,.8)],[B,black],[C,chrome],[L,lens],[A,amber],[I,blackin]]){const q=g.mesh(m);q.castShadow=true;ext.add(q)}
   // greenhouse
   const gh=new THREE.Group();out.greenhouse=gh;ext.add(gh);
   {const roof=new Geo(),RZ=[[-.05,1.292,.545],[.0,1.306,.553],[.2,1.322,.562],[.5,1.325,.562],[.75,1.314,.555],[.84,1.300,.548]],X=[-1,-.94,-.8,-.4,0,.4,.8,.94,1];for(const[z,y,w]of RZ)for(const x of X)roof.v(V(x*w,y-.030*Math.pow(Math.abs(x),6)-.012*x*x,z),up,0,0);
