@@ -39,11 +39,15 @@ function foliageMat(tex,{sway=.05,at=.42,a2c=true}={}){
   m.userData.depth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:tex,alphaTest:at,side:THREE.DoubleSide});
   return m}
 
+// loose stones: each cell of the ground may hold one, with its own size, turn and colour
+const PEB=`vec2 hh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(vec2(p.x*p.y,p.x+p.y));}
+    vec4 peb(vec2 p,float on){vec2 i=floor(p),f=p-i;vec4 o=vec4(0.,0.,0.,9.);for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),h=hh(i+g+.5),h2=hh(i+g+17.3);if(h2.x>on)continue;vec2 c=g+.2+.6*h-f;float r=.10+.26*h2.y*h.x,a=h.y*6.28;c=mat2(cos(a),-sin(a),sin(a),cos(a))*c;c.y*=1.2+.5*h2.y;float d=length(c)-r*(1.+.16*sin(atan(c.y,c.x)*3.+h.x*9.));if(d<o.w)o=vec4(h2.y,h.x,sqrt(max(0.,1.-dot(c,c)/(r*r)))*r,d);}return o;}
+`;
 function terrainMat(M,def){const moor=def.moor,g=def.region;
   const m=new THREE.MeshStandardMaterial({roughness:1,metalness:0,vertexColors:true,envMapIntensity:.25});
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,{tG:{value:M.grass.map},tH:{value:M.heath.map},tR:{value:M.rock.map},tN:{value:M.noise.map},uMoor:{value:moor},uWet:U.wet,cG:C3(g.grass),cH:C3(g.heath||g.grass),cR:C3(g.rock),uSnow:{value:g.snow||0},uSnowY:{value:def.snowY||g.snowY||1e5},uSea:{value:g.sea||0},uT:U.time});
     s.vertexShader='varying vec3 vW,vWN;attribute float near;varying float vNear;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvW=position;vWN=normal;vNear=near;');
-    s.fragmentShader='uniform sampler2D tG,tH,tR,tN;uniform float uMoor,uWet,uSnow,uSnowY,uSea,uT;uniform vec3 cG,cH,cR;varying vec3 vW,vWN;varying float vNear;float tHt;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    s.fragmentShader='uniform sampler2D tG,tH,tR,tN;uniform float uMoor,uWet,uSnow,uSnowY,uSea,uT;uniform vec3 cG,cH,cR;varying vec3 vW,vWN;varying float vNear;float tHt,tPb;\n'+PEB+s.fragmentShader.replace('#include <map_fragment>',`
      vec2 p=vW.xz;float sl=1.-normalize(vWN).y;
      vec3 ma=texture2D(tN,p/900.).rgb,mb=texture2D(tN,p/173.+.31).rgb,mc=texture2D(tN,p/31.+.7).rgb;
      vec3 an=abs(normalize(vWN));an=pow(an,vec3(5.));an.y*=1.6;an/=an.x+an.y+an.z;
@@ -61,24 +65,37 @@ function terrainMat(M,def){const moor=def.moor,g=def.region;
      float snw=max(uSnow*smoothstep(.62,.34,sl+(mc.g-.5)*.30),smoothstep(-14.,26.,vW.y-uSnowY+(mb.g-.5)*150.+(mc.r-.5)*40.)*smoothstep(.60,.34,sl+(mc.g-.5)*.34));
      col=mix(col,vec3(.76,.81,.89)*(.90+.14*mb.r+.05*g.a),snw);tHt=mix(tHt,r.a*2.2,rk);
      tHt=mix(tHt,mc.b*.5,snw);float dirt=smoothstep(.34,.02,vNear+(mc.b-.5)*.35)*(1.-snw);col=mix(col,vec3(.085,.068,.046)*(.6+.9*g.a),dirt*.8);
+     // close to the car: dead stalks and moss between the blades, stones thrown out along the verge, wheel-churned mud
+     float vd=length(vViewPosition),cl=smoothstep(26.,4.,vd);tPb=0.;
+     if(cl>.01){vec3 f1=texture2D(tN,p/2.3+.17).rgb,f2=texture2D(tN,p/.61+.4).rgb;col*=mix(1.,.70+.60*f1.r,cl*.8*(1.-snw));col=mix(col,col*vec3(1.55,1.22,.72),cl*smoothstep(.56,.72,f1.g)*(1.-rk)*(1.-snw)*.55);
+       float on=mix(.05,.62,smoothstep(1.1,.10,vNear+(f1.b-.5)*.5))*(1.-snw*.9);vec4 q=peb(p*5.2,on),q2=peb(p*13.+3.7,on);float s1=smoothstep(.03,-.02,q.w),s2=smoothstep(.04,-.02,q2.w)*(1.-s1);
+       col*=1.-.45*cl*smoothstep(.12,.0,q.w)*(1.-s1);vec3 sc=mix(vec3(.13,.125,.115),vec3(.36,.34,.30),q.x*.7+.3*q.y)*(.75+.5*f2.r);col=mix(col,sc,s1*cl);col=mix(col,mix(vec3(.12,.11,.10),vec3(.30,.28,.25),q2.x),s2*cl*.85);tPb=(q.z*2.2*s1+q2.z*1.0*s2)*cl;}
      col*=.82+.36*mc.r;col*=mix(1.,.62,uWet);
      diffuseColor.rgb*=col;`)
-     .replace('#include <normal_fragment_maps>',`{vec3 dx=dFdx(vViewPosition),dy=dFdy(vViewPosition);float fd=length(vViewPosition);float k=.05*smoothstep(55.,3.,fd);
-       vec3 r1=cross(dy,normal),r2=cross(normal,dx);float det=dot(dx,r1);vec3 gr=sign(det)*(dFdx(tHt)*r1+dFdy(tHt)*r2);normal=normalize(abs(det)*normal-k*gr);}`)};
+     .replace('#include <normal_fragment_maps>',`{vec3 dx=dFdx(vViewPosition),dy=dFdy(vViewPosition);float fd=length(vViewPosition);float k=.065*smoothstep(55.,3.,fd);float tHt2=tHt+tPb*3.;
+       vec3 r1=cross(dy,normal),r2=cross(normal,dx);float det=dot(dx,r1);vec3 gr=sign(det)*(dFdx(tHt2)*r1+dFdy(tHt2)*r2);normal=normalize(abs(det)*normal-k*gr);}`)};
   return m}
 
+const BUMP=`vec3 bump(vec3 n,vec3 vp,float h,float k){if(k<=0.)return n;vec3 dx=dFdx(vp),dy=dFdy(vp),r1=cross(dy,n),r2=cross(n,dx);float d=dot(dx,r1);vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2);return normalize(abs(d)*n-k*g);}
+`;
 function roadMat(M,def){if(def.surface)return looseMat(M,def);
   const m=new THREE.MeshStandardMaterial({map:M.asphalt.map,normalMap:M.asphalt.nrm,normalScale:new THREE.Vector2(.9,.9),roughness:.9,metalness:0,envMapIntensity:.6,vertexColors:true});
-  m.onBeforeCompile=s=>{Object.assign(s.uniforms,{tN:{value:M.noise.map},tG:{value:M.grass.map},uWet:U.wet});
+  m.onBeforeCompile=s=>{Object.assign(s.uniforms,{tN:{value:M.noise.map},tG:{value:M.grass.map},uWet:U.wet,uT:U.time});
     s.vertexShader='attribute vec3 rd;varying vec3 vR;varying vec3 vW;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvR=rd;vW=position;');
-    s.fragmentShader='uniform sampler2D tN,tG;uniform float uWet;varying vec3 vR,vW;float pud;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    s.fragmentShader='uniform sampler2D tN,tG;uniform float uWet;varying vec3 vR,vW;float pud,rH;uniform float uT;\n'+PEB+BUMP+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
      vec3 n1=texture2D(tN,vR.xy/vec2(5.3,9.1)).rgb,n2=texture2D(tN,vR.xy/vec2(1.3,1.7)).rgb,n3=texture2D(tN,vec2(vR.x/9.,vR.y/61.)).rgb;
      float ad=abs(vR.x);
      float trk=exp(-pow((ad-.80)/.34,2.));
      diffuseColor.rgb*=.86+.30*n3.r;diffuseColor.rgb*=1.+.16*trk;
      float ctr=exp(-pow(vR.x/.30,2.))*smoothstep(.44,.66,n1.g*.7+n2.r*.3);
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.082,.095,.040),ctr*.55);
-     // skid marks and tar seams
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.082,.095,.040)*(.6+.8*n2.g),ctr*.62);
+     // forty winters: squared-off repairs with tar round the edge, crazing in the wheel tracks, rubber on the line
+     float fd=length(vViewPosition),near1=smoothstep(34.,5.,fd);rH=trk*-.012;
+     {float cell=floor(vR.y/11.),rr=fract(sin(cell*91.7)*4731.3),r2=fract(rr*57.3);if(rr<.34){float c0=(cell+.5)*11.,hl=1.4+3.*r2,hw=.45+.7*fract(r2*31.);vec2 d=abs(vec2(vR.x-(r2-.5)*2.1,vR.y-c0+(n1.r-.5)*.25))-vec2(hw,hl);float e=max(d.x,d.y);float in1=smoothstep(.02,-.02,e);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.33)))*(.50+.5*fract(rr*17.)),in1*.75);diffuseColor.rgb*=1.-.55*smoothstep(.055,.0,abs(e+(n2.r-.5)*.03));rH+=in1*.01;}}
+     {vec2 cp=vR.xy/vec2(1.9,2.6);vec3 a=texture2D(tN,cp).rgb,b=texture2D(tN,cp*2.7+.3).rgb;float k=min(abs(a.g-.5),abs(b.r-.5)*1.4);float cr=smoothstep(.016,.0,k)*smoothstep(.46,.64,n3.r*.5+n1.g*.5+trk*.10);diffuseColor.rgb*=1.-.62*cr*(.35+.65*near1);rH-=cr*.02;}
+     {float rb=exp(-pow((ad-.74)/.12,2.))*smoothstep(.56,.70,texture2D(tN,vec2(.21,vR.y/97.)).r);diffuseColor.rgb*=1.-.42*rb;}
+     if(near1>.01){vec4 q=peb(vR.xy*9.,mix(.02,.5,smoothstep(.75,.05,vR.z)));float s1=smoothstep(.04,-.02,q.w)*near1;diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.35*near1*smoothstep(.10,.0,q.w)),mix(vec3(.10),vec3(.32,.30,.27),q.x),s1);rH+=q.z*.10*s1;float sp=texture2D(tN,vR.xy/.31).b;diffuseColor.rgb*=mix(1.,.72+.56*sp,near1*.8);}
+     // tar seams
      float seam=smoothstep(.022,.0,abs(vR.x-.12-(n3.g-.5)*.5))*step(.5,n3.b);diffuseColor.rgb*=1.-.5*seam;
      float ej=vR.z+(n2.g-.5)*.34+(n1.r-.5)*.5;float dirt=smoothstep(.36,.02,ej);
      vec4 gg=texture2D(tG,vW.xz/2.7);
@@ -86,7 +103,7 @@ function roadMat(M,def){if(def.surface)return looseMat(M,def);
      pud=uWet*smoothstep(.53,.68,n3.g*.45+n1.b*.55+trk*.06)*.92*(1.-dirt);
      diffuseColor.rgb*=mix(1.,.50,uWet);diffuseColor.rgb*=1.-.35*pud;`)
      .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(.90,.46,uWet);roughnessFactor=mix(roughnessFactor,.045,pud);')
-     .replace('#include <normal_fragment_maps>','vec3 nb=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nb,max(pud,smoothstep(20.,90.,length(vViewPosition))*.7)));')};
+     .replace('#include <normal_fragment_maps>','vec3 nb=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nb,max(pud,smoothstep(20.,90.,length(vViewPosition))*.7)));normal=bump(normal,vViewPosition,rH*(1.-pud),smoothstep(40.,5.,length(vViewPosition)));')};
   return m}
 
 // gravel and packed snow: two worn ruts, a loose crown between them, soft edges
@@ -94,7 +111,7 @@ function looseMat(M,def){
   const g=def.region,sn=def.surface===2?1:0,m=new THREE.MeshStandardMaterial({map:M.gravel.map,normalMap:M.gravel.nrm,normalScale:new THREE.Vector2(sn?.25:1,sn?.25:1),roughness:.95,envMapIntensity:sn?.7:.35,vertexColors:true});
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,{tN:{value:M.noise.map},tG:{value:M.grass.map},uWet:U.wet,cB:C3(g.road),cG:C3(g.grass)});
     s.vertexShader='attribute vec3 rd;varying vec3 vR;varying vec3 vW;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvR=rd;vW=position;');
-    s.fragmentShader='uniform sampler2D tN,tG;uniform float uWet;uniform vec3 cB,cG;varying vec3 vR,vW;float pud,ruts;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    s.fragmentShader='uniform sampler2D tN,tG;uniform float uWet;uniform vec3 cB,cG;varying vec3 vR,vW;float pud,ruts,rH;\n'+PEB+BUMP+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
      vec3 n1=texture2D(tN,vR.xy/vec2(5.3,9.1)).rgb,n2=texture2D(tN,vR.xy/vec2(1.3,1.7)).rgb,n3=texture2D(tN,vec2(vR.x/9.,vR.y/61.)).rgb;
      float ad=abs(vR.x+(n3.r-.5)*.7);ruts=exp(-pow((ad-.80)/.36,2.));float crown=exp(-pow((ad)/.30,2.))+smoothstep(1.35,2.1,ad);
      vec4 gg=texture2D(tG,vW.xz/2.7);float ej=vR.z+(n2.g-.5)*.40+(n1.r-.5)*.6;
@@ -102,13 +119,14 @@ function looseMat(M,def){
      float tx=dot(diffuseColor.rgb,vec3(.33))*1.4;vec3 c=cB*(.86+.16*n1.r+.10*tx);
      c=mix(c,vec3(.27,.31,.37)*(.75+.5*n2.r),ruts*smoothstep(.30,.56,n3.g*.6+n1.g*.4)*.9);c=mix(c,vec3(.26,.235,.20),smoothstep(.56,.70,n2.g*.5+n1.b*.5)*.45);
      float fine=smoothstep(.45,.6,abs(fract(vR.x*9.+n2.r*.6)-.5)*1.4)*ruts;c*=1.-.10*fine;
+     rH=-ruts*.035-fine*.012+crown*.02+n2.r*.02*crown;{float nk=smoothstep(30.,4.,length(vViewPosition));vec4 q=peb(vR.xy*4.3,.32);float s1=smoothstep(.04,-.03,q.w)*nk*(1.-ruts*.8);c=mix(c,vec3(.80,.85,.92),s1*.7);rH+=q.z*.12*s1;float gl=texture2D(tN,vW.xz/.19).g;c*=1.+.30*nk*smoothstep(.70,.80,gl);}
      c=mix(c,vec3(.68,.73,.81),crown*.45);diffuseColor.rgb=mix(c,vec3(.78,.83,.90),smoothstep(.5,.0,ej));pud=0.;`:`
-     vec3 c=diffuseColor.rgb*cB*2.5;c*=.82+.36*n3.r;c=mix(c,cB*(.62+.5*n2.r)*.92,ruts*.72);c*=1.+.10*crown;
+     vec3 c=diffuseColor.rgb*cB*2.5;c*=.82+.36*n3.r;c=mix(c,cB*(.62+.5*n2.r)*.92,ruts*.72);c*=1.+.10*crown;rH=-ruts*.035+crown*.018;{float nk=smoothstep(32.,4.,length(vViewPosition)),on=.10+.62*clamp(crown,0.,1.)*(1.-ruts);vec4 q=peb(vR.xy*6.1,on),q2=peb(vR.xy*15.+2.,on);float s1=smoothstep(.04,-.02,q.w)*nk,s2=smoothstep(.05,-.02,q2.w)*nk*(1.-s1);c*=1.-.42*nk*smoothstep(.12,.0,q.w)*(1.-s1);c=mix(c,cB*mix(1.0,2.6,q.x)*(.8+.4*n2.r),s1*.9);c=mix(c,cB*mix(.8,2.0,q2.x),s2*.7);rH+=q.z*.16*s1+q2.z*.06*s2;float wb=sin(vR.y*8.4+n1.r*5.)*smoothstep(.52,.66,n3.b)*ruts;c*=1.+.10*wb;rH+=wb*.012;}
      c=mix(c,gg.rgb*cG*1.1,smoothstep(.50,.66,n1.g*.65+n2.b*.35)*exp(-pow(ad/.26,2.))*.75);
      c=mix(c,mix(cB*.55*(.6+.8*n2.b),gg.rgb*cG,smoothstep(.16,-.06,ej)),smoothstep(.46,.02,ej));
      pud=uWet*smoothstep(.54,.68,n3.g*.45+n1.b*.55+ruts*.09)*smoothstep(.2,.5,ej)*.9;c*=mix(1.,.52,uWet)*(1.-.4*pud);diffuseColor.rgb=c;`}`)
      .replace('#include <roughnessmap_fragment>',`float roughnessFactor=${sn?'mix(.80,.34,ruts*.8)':'mix(mix(.96,.62,uWet),.05,pud)'};`)
-     .replace('#include <normal_fragment_maps>','vec3 nb=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nb,max(max(pud,ruts*.45),smoothstep(20.,90.,length(vViewPosition))*.7)));')};
+     .replace('#include <normal_fragment_maps>','vec3 nb=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nb,max(max(pud,ruts*.45),smoothstep(20.,90.,length(vViewPosition))*.7)));normal=bump(normal,vViewPosition,rH*(1.-pud),smoothstep(45.,5.,length(vViewPosition)));')};
   m.customProgramCacheKey=()=>'loose'+sn;return m}
 
 function stoneMat(M,moss=1,tint){

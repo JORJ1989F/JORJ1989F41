@@ -220,7 +220,7 @@ export function initRenderer(cv) {
       for(int i=0;i<5;i++){float k=float(i),s=-.35-.38*k+.11*k*k*.5;vec2 g=pp-sp*s;float R=.030+.028*mod(k*1.7,2.1);float q=length(g)/R;float disc=smoothstep(1.,.82,q)*(.35+.65*smoothstep(.2,1.,q));f+=mix(vec3(.25,.55,.40),vec3(.60,.34,.62),fract(k*.37))*disc*.022;}
       float st=pow(max(0.,1.-abs((pp-sp).y)*26.),3.)*exp(-abs((pp-sp).x)*2.3);f+=vec3(.45,.62,1.)*st*.05;
       // smears and dust on the glass only show against the light
-      float sm=h1(floor(vUv*vec2(1.)*1.))*0.+smoothstep(.55,.95,h1(floor((pp+vec2(3.))*46.)))*smoothstep(.5,.0,length(fract((pp+vec2(3.))*46.)-.5));f*=1.+sm*.55*exp(-r*1.8);c+=f*flr*sunC;}
+      vec2 dq=(pp+vec2(3.))*21.,di=floor(dq),dh=h2(di);float sm=step(.86,h1(di+5.3))*smoothstep(.16+.20*dh.x,.02,length(fract(dq)-.3-.4*dh));f*=1.+sm*.22*exp(-r*1.6);c+=f*flr*sunC;}
     c=aces(c*.62);{float l0=dot(c,vec3(.2126,.7152,.0722));c*=mix(1.,pow(max(l0,.0008),-.16),.75*(1.-smoothstep(.0,.42,l0)));} float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,sat); c=(c-.42)*con+.42; {float w=smoothstep(.15,.85,l);c*=mix(vec3(.985,1.0,1.03),vec3(1.022,1.0,.972),w);c+=vec3(.004,.006,.010)*(1.-smoothstep(.0,.25,l));} c=clamp(c,0.,1.);
     c+= (h1(gl_FragCoord.xy*.731+fract(time*7.13)*91.)-.5)*.013*grain*(1.-l*.6);
     c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); gl_FragColor=vec4(c,1.);
