@@ -12,13 +12,14 @@ export const G = {
   uPP: { value: [V3(0, -1e6, 0), V3(0, -1e6, 0), V3(0, -1e6, 0), V3(0, -1e6, 0)] },
   uCloudS: { value: new THREE.Vector4(1 / 5200, 0.5, 0, 0) }, uAlb: { value: null }, uNrm: { value: null }, uRN: { value: null }, uRC: { value: null }, uAmb: { value: 1.42 },
   uSea: { value: new THREE.Vector4(0, 100, 0, 1) }, uSeaA: { value: 1 }, uNight: { value: 0 }, uFlash: { value: 0 }, uLava: { value: 0 },
+  uDry: { value: new THREE.Vector4(0, 0, 0, 0) }, uOcc: { value: null }, uBR: { value: V3(6.6, 13.2, 27) }, uSpace: { value: 0 }, uAur: { value: 1 }, uPl: { value: new THREE.Vector4(0, 1, 0, 0) }, uPlA: { value: V3(1, 1, 1) }, uPlB: { value: V3(1, 1, 1) }, uPlR: { value: 0 },
   uEye: { value: V3(0, 0, 0) }, uWind: { value: new THREE.Vector2(1, 0) }, uSunVis: { value: 1 },
 };
 
 export const COMMON = /* glsl */`
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray; precision highp sampler3D; precision highp sampler2DShadow;
-uniform float uTime, uWater, uShOn, uAmb, uNight, uFlash, uSeaA; uniform vec4 uSea; uniform vec3 uSun, uSunC, uHazeC, uPX, uPY, uEye; uniform vec4 uAir, uHS, uCloudS; uniform vec2 uWind;
-uniform sampler2D uSky, uHN, uNN, uN2, uPS; uniform sampler2DArray uHF, uNF; uniform sampler2DShadow uShA, uShB; uniform mat4 uMA, uMB; uniform vec3 uPP[4];
+uniform float uTime, uWater, uShOn, uAmb, uNight, uFlash, uSeaA, uSpace; uniform vec4 uSea, uDry; uniform vec3 uBR; uniform vec3 uSun, uSunC, uHazeC, uPX, uPY, uEye; uniform vec4 uAir, uHS, uCloudS; uniform vec2 uWind;
+uniform sampler2D uSky, uHN, uNN, uN2, uPS, uOcc; uniform sampler2DArray uHF, uNF; uniform sampler2DShadow uShA, uShB; uniform mat4 uMA, uMB; uniform vec3 uPP[4];
 #define PI 3.14159265
 #define sat(x) clamp(x,0.,1.)
 float hash12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -44,6 +45,9 @@ vec2 lvw(vec2 p){ float e=max(abs(p.x),abs(p.y)); return vec2(smoothstep(.93,.98
 float ground(vec2 p){ vec2 w=lvw(p); float a=0.; if(w.x<1.)a=bs(uHN,p/uHS.x+.5,2048.); if(w.x<=0.)return a;
   float b=0.; if(w.y<1.)b=bsa(uHF,p/uHS.y+.5,0.,1024.); if(w.y>0.)b=mix(b,bsa(uHF,p/uHS.z+.5,1.,1024.),w.y); return mix(a,b,w.x); }
 float groundQ(vec2 p){ vec2 w=lvw(p); return w.x<.5?tl(uHN,p/uHS.x+.5,2048.):w.y<.5?tla(uHF,p/uHS.y+.5,0.,1024.):tla(uHF,p/uHS.z+.5,1.,1024.); }
+float occQ(vec2 p){ return max(abs(p.x),abs(p.y))<uHS.x*.49?tl(uOcc,p/uHS.x+.5,2048.):groundQ(p); }
+// the sea, except where it has been held back
+float wl(vec2 p){ return uDry.w>0.&&distance(p,uDry.xy)<uDry.z?-1e5:uWater; }
 // nx, nz, shadow edge height above ground, sky visibility
 vec4 info(vec2 p){ vec2 w=lvw(p); vec4 a=vec4(0); if(w.x<1.)a=texture(uNN,p/uHS.x+.5); if(w.x<=0.)return a;
   vec4 b=vec4(0); if(w.y<1.)b=texture(uNF,vec3(p/uHS.y+.5,0.)); if(w.y>0.)b=mix(b,texture(uNF,vec3(p/uHS.z+.5,1.)),w.y); return mix(a,b,w.x); }
@@ -55,10 +59,10 @@ vec4 air(vec3 wp){ // rgb: light scattered in, a: used for transmittance luminan
   return vec4(0); }
 vec3 haze(vec3 c,vec3 r,float d){
   float iM=airI(max(uEye.y-uAir.y,-200.),r.y,d,uAir.z)*uAir.x, iR=airI(uEye.y,r.y,d,8200.)*uAir.w;
-  vec3 bR=vec3(6.6,13.2,27.)*1e-6*iR, od=bR+iM; vec3 T=exp(-od);
+  float fz=smoothstep(1.3e4,3.1e4,d); fz*=fz; iM*=1.+7.*fz; vec3 bR=uBR*1e-6*iR, od=bR+iM; vec3 T=exp(-od);
   vec3 hd=normalize(vec3(r.x,max(r.y,.015)*.6+.02,r.z)); vec3 hz=sky(hd,4.5);
   float mu=dot(r,uSun); float fw=.75+.9*pow(sat(mu*.5+.5),6.);
-  vec3 S=(hz*mix(vec3(.72,.86,1.04),uHazeC*fw,vec3(iM/(iM+bR.g+1e-5)))); return c*T+S*(1.-T); }
+  vec3 S=(hz*mix(vec3(.72,.86,1.04),uHazeC*fw,vec3(iM/(iM+bR.g+1e-5)))); if(fz>.01)S=mix(S,sky(normalize(vec3(r.x,max(r.y,.007),r.z)),2.5),fz); return c*T+S*(1.-T); }
 // a sheet of cloud lying in the valleys: seen from above it is a white sea with the peaks standing out of it
 // big slow swells carry the shape; smaller billows only bend the light, so the edge stays smooth at a low angle
 float seaL(vec2 p){ vec2 w=uTime*vec2(.0009,.0005); return uSea.x+((textureLod(uN2,p/8200.+w*.4,2.).r-.5)*230.+(textureLod(uN2,p/3700.-w,3.).g-.5)*90.)*uSeaA; }

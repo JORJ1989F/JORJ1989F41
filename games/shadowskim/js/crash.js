@@ -12,7 +12,7 @@ export function surface(g, x, y, z, ny) {
 export class Crash {
   constructor(g) {
     this.g = g; const T = g.T, E = g.E, pr = E.props, ledge = p => p.y > T.exitY - 46 && Math.hypot(p.x - T.meta.ex[0], p.z - T.meta.ex[2]) < 34 ? pr.exitField(p.x, p.y, p.z) : 9;
-    this.world = { water: T.water, ground: (x, z) => T.ground(x, z), normal: (x, z, o) => T.normal(x, z, o, .55), kind: (x, y, z, ny) => surface(g, x, y, z, ny), tree: p => E.forest.at(p), solid: p => { let d = ledge(p); if (pr.arch && Math.abs(p.z - pr.arch.z) < 70 && Math.abs(p.x - pr.arch.cx) < 116 && p.y < pr.arch.top + 30) d = Math.min(d, pr.arch.f(p.x, p.y, p.z)); for (const s of pr.solids) { const r = Math.hypot(p.x - s[0], p.z - s[1]); if (r < s[2] + 3 && p.y < s[3] + 2) d = Math.min(d, Math.max(r - s[2], p.y - s[3])); } return d; } };
+    this.world = { get water() { return T.dry && Math.hypot(g.f.p.x - T.dry[0], g.f.p.z - T.dry[1]) < T.dry[2] ? -1e5 : T.water; }, ground: (x, z) => T.ground(x, z), normal: (x, z, o) => T.normal(x, z, o, .55), kind: (x, y, z, ny) => surface(g, x, y, z, ny), tree: p => E.forest.at(p), solid: p => { let d = ledge(p); if (pr.arch && Math.abs(p.z - pr.arch.z) < 70 && Math.abs(p.x - pr.arch.cx) < 116 && p.y < pr.arch.top + 30) d = Math.min(d, pr.arch.f(p.x, p.y, p.z)); for (const s of pr.solids) { const r = Math.hypot(p.x - s[0], p.z - s[1]); if (r < s[2] + 3 && p.y < s[3] + 2) d = Math.min(d, Math.max(r - s[2], p.y - s[3])); } return T.sol ? Math.min(d, T.sol.sd(p.x, p.y, p.z, 6)) : d; } };
     this.rag = new Rag(this.world); this.look = V(); this.cam = V(); this.a = V(); this.b = V(); this.shake = 0;
   }
   // kind: what was hit. soft: a landing that ends in a roll
@@ -24,7 +24,7 @@ export class Crash {
     if (!soft) { g.snd.crash(cl(sp / 45, .3, 1), surface(g, f.p.x, f.p.y, f.p.z, .8).id); g.input?.rumble(1, 1, 450); this.shake = 1; }
     if (kind === 'tree') this.leaves(R.x[1], 70, sp, f.v); R.events.push({ kind: kind === 'water' ? 'splash' : 'hit', p: R.com.clone(), s: soft ? 4 : Math.max(8, sp * .55), n: this.normal(R.com), v: this.b.set(f.v.x, f.v.y, f.v.z).clone(), first: 1 }); this.effects();
   }
-  normal(p) { const o = { x: 0, y: 1, z: 0 }; if (p.y < this.world.water + 1.5) return o; return this.g.T.normal(p.x, p.z, o, .8); }
+  normal(p) { const o = { x: 0, y: 1, z: 0 }; if (p.y < this.world.water + 1.5) return o; if (this.g.T.sol && this.g.T.sol.sd(p.x, p.y, p.z, 4) < 1.4) return { ...this.g.wallN(p) }; return this.g.T.normal(p.x, p.z, o, .8); }
   colors(id) { const P = this.g.place; return id === 'snow' ? [[.86, .89, .95], [.75, .80, .90]] : id === 'grass' ? [mul(P.cGrass, 1.5), mul(P.cGrass2, 1.2), mul(P.cSoil, 1.6), mul(P.cSoil, 1.1)] : id === 'forest' ? [mul(P.cSoil, 1.5), mul(P.cForest, 3), mul(P.cSoil, .9)] : id === 'scree' ? [mul(P.cScree, .6), mul(P.cScree, .4)] : [mul(P.cRock, .55), mul(P.cRock2, .6), mul(P.cRock, .38)]; }
   leaves(p, n, sp, v) { const g = this.g, P = g.place, c = P.cForest, gold = P.trees[1] > .5; g.bits.burst(BIT.leaf, p, n, { x: 0, y: .3, z: 0 }, 2 + sp * .10, 1.2, 4.5, .10, gold ? [[.5, .28, .03], [.6, .38, .05]] : [mul(c, 4), mul(c, 2.6), mul(P.cGrass, 1.5)], v, 1.6, 9); }
   effects() {

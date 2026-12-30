@@ -4,7 +4,8 @@ import { G, CHIP, mat, pass, pmat } from './gl.js';
 
 const ATM = /* glsl */`
 #define PI 3.14159265
-const float Re=6371e3, Ra=6471e3; const vec3 bR=vec3(5.8,13.5,33.1)*1e-6, bO=vec3(.65,1.88,.085)*1e-6;
+const float Re=6371e3, Ra=6471e3; uniform vec3 uRy; const vec3 bO=vec3(.65,1.88,.085)*1e-6;
+#define bR (uRy*1e-6)
 vec2 sph(vec3 o,vec3 d,float r){ float b=dot(o,d),c=dot(o,o)-r*r,h=b*b-c; if(h<0.)return vec2(1e9,-1e9); h=sqrt(h); return vec2(-b-h,-b+h); }
 vec3 dens(float h){ return vec3(exp(-h/8000.),exp(-h/1200.),max(0.,1.-abs(h-25000.)/15000.)); }
 vec3 ext(vec3 od,float bM){ return exp(-(bR*od.x+bM*1.11*od.y+bO*od.z)); }
@@ -47,13 +48,13 @@ export class Sky {
   constructor(r, n3) {
     this.r = r;
     this.rt = new THREE.WebGLRenderTarget(2048, 1024, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, wrapS: THREE.RepeatWrapping, depthBuffer: false });
-    this.m = pmat(FS, { uS: G.uSun, uAlt: { value: 0 }, uBM: { value: 4e-6 }, uCov: { value: 0.4 }, uBase: { value: 1600 }, uThick: { value: 1300 }, uSeed: { value: 0.3 }, uCirrus: { value: 1 }, uStorm: { value: 0 }, uE: { value: new THREE.Vector3(20, 20, 20) }, uN3: { value: n3 }, uN2: G.uN2 });
-    this.sm = pmat(SUNFS, { uS: G.uSun, uE: this.m.uniforms.uE, uAlt: this.m.uniforms.uAlt, uBM: this.m.uniforms.uBM });
+    this.m = pmat(FS, { uS: G.uSun, uAlt: { value: 0 }, uBM: { value: 4e-6 }, uCov: { value: 0.4 }, uBase: { value: 1600 }, uThick: { value: 1300 }, uSeed: { value: 0.3 }, uCirrus: { value: 1 }, uStorm: { value: 0 }, uE: { value: new THREE.Vector3(20, 20, 20) }, uRy: { value: new THREE.Vector3(5.8, 13.5, 33.1) }, uN3: { value: n3 }, uN2: G.uN2 });
+    this.sm = pmat(SUNFS, { uS: G.uSun, uE: { value: new THREE.Vector3(20, 20, 20) }, uRy: this.m.uniforms.uRy, uAlt: this.m.uniforms.uAlt, uBM: this.m.uniforms.uBM });
     this.srt = new THREE.WebGLRenderTarget(1, 1, { type: CHIP.half ? THREE.HalfFloatType : THREE.FloatType, depthBuffer: false });
     r.initRenderTarget(this.rt); G.uSky.value = this.rt.texture;
   }
   async bake(p, tick) {
-    const u = this.m.uniforms; u.uAlt.value = p.alt; u.uBM.value = p.turb; u.uCov.value = p.cov; u.uBase.value = p.base; u.uThick.value = p.thick; u.uSeed.value = p.seed; u.uCirrus.value = p.cirrus; u.uStorm.value = p.storm || 0; u.uE.value.set(...(p.night ? [1.6, 1.95, 2.5] : [20, 20, 20]));
+    const u = this.m.uniforms; u.uAlt.value = p.alt; u.uBM.value = p.turb; u.uCov.value = p.cov; u.uBase.value = p.base; u.uThick.value = p.thick; u.uSeed.value = p.seed; u.uCirrus.value = p.cirrus; u.uStorm.value = p.storm || 0; { const E = p.E || (p.night ? [1.6, 1.95, 2.5] : [20, 20, 20]), y = p.ry || [5.8, 13.5, 33.1]; u.uE.value.set(...E); this.sm.uniforms.uE.value.set(...(p.Es || E)); u.uRy.value.set(...y); G.uBR.value.set(y[0] * 1.14, y[1] * 0.98, y[2] * 0.816); }
     const N = 16, W = 2048 / N; this.rt.texture.generateMipmaps = false;
     for (let i = 0; i < N; i++) {
       if (i === N - 1) this.rt.texture.generateMipmaps = true;
@@ -73,10 +74,15 @@ export function skyDome() {
     vec3 stars(vec3 d){ vec3 o=vec3(0); vec3 a=abs(d); vec3 q=a.y>a.x&&a.y>a.z?vec3(d.xz/a.y,1.+step(0.,d.y)):a.x>a.z?vec3(d.zy/a.x,3.+step(0.,d.x)):vec3(d.xy/a.z,5.+step(0.,d.z)); for(int l=0;l<2;l++){ float S=l==0?70.:150.; vec2 u=q.xy*S,i=floor(u),f=fract(u)-.5; float h=hs(vec3(i,q.z+float(l)*9.)); if(h>.86){ vec2 c=vec2(hs(vec3(i,q.z+20.)),hs(vec3(i,q.z+40.)))-.5; float e=length(f-c*.7); float b=pow((h-.86)/.14,5.)*(l==0?3.2:1.2)+.10; float tw=.75+.25*sin(uTime*(2.+h*7.)+h*90.); o+=mix(vec3(.75,.85,1.2),vec3(1.2,.95,.75),hs(vec3(i,q.z+60.)))*b*tw*smoothstep(l==0?.11:.15,.0,e); } }
       vec3 ax=normalize(vec3(.55,.42,.72)); float mw=exp(-pow(dot(d,ax)*3.4,2.)); vec2 mu=vec2(atan(d.z,d.x),d.y*1.3); float n=textureLod(uN2,mu*.33,0.).r*.6+textureLod(uN2,mu*1.1,0.).g*.4; o+=vec3(.55,.62,.95)*mw*smoothstep(.25,.95,n)*.055; return o; }
     vec3 aurora(vec3 d){ if(d.y<.03)return vec3(0); vec3 o=vec3(0); float j=hash12(gl_FragCoord.xy+fract(uTime)*61.); for(int i=0;i<24;i++){ float h=1.+(float(i)+j)*.034; vec2 p=d.xz/(d.y+.10)*h; vec2 w=p*.32+vec2(uTime*.006,0.); w+=(textureLod(uN2,p*.045+uTime*.0011,0.).rg-.5)*1.9; float n=textureLod(uN2,vec2(w.x*.17,w.y*.05),0.).r*.65+textureLod(uN2,vec2(w.x*.41+.3,w.y*.11-uTime*.002),0.).g*.35; float c=pow(sat(1.-abs(n-.52)*7.5),3.2); float ray=.55+.75*textureLod(uN2,vec2(w.x*2.3+n*2.,.2+uTime*.003),1.).r; float f=(float(i)+j)/24.; o+=mix(mix(vec3(.10,1.,.42),vec3(.05,.85,.75),smoothstep(.1,.5,f)),vec3(.75,.16,.95),smoothstep(.45,1.,f))*c*ray*exp(-f*1.6); } return o*.070*smoothstep(.03,.16,d.y)*(.55+.45*smoothstep(.95,.3,d.y)); }
+    uniform vec4 uPl; uniform vec3 uPlA,uPlB; uniform float uPlR,uAur;
+    // another world in the sky, with its night side and, if it has one, a ring
+    vec4 planet(vec3 d){ if(uPl.w<=0.)return vec4(0); vec3 c=uPl.xyz,X=normalize(cross(c,vec3(.25,1.,.1))),Y=cross(X,c); float k=dot(d,c); if(k<0.)return vec4(0); vec2 q=vec2(dot(d,X),dot(d,Y))/k/uPl.w; float r=length(q); vec4 o=vec4(0); vec3 Ls=normalize(vec3(dot(uSun,X),dot(uSun,Y),-dot(uSun,c)+.35)); float e=.012; float a=smoothstep(1.,1.-e,r); if(a>0.){ vec3 n=vec3(q,sqrt(max(0.,1.-r*r))); float la=n.y*1.02+n.x*.18; float t=textureLod(uN2,vec2(n.x*.06+uPl.x,la*.55),0.).r*.6+textureLod(uN2,vec2(n.x*.25,la*1.7+.3),0.).g*.4; vec3 cc=mix(uPlA,uPlB,smoothstep(.3,.7,t+.12*sin(la*17.))); float l=smoothstep(-.08,.55,dot(n,Ls)); cc*=l*(.55+.45*n.z)+.012; if(uPlR>0.){ float rr=abs(n.y-n.x*.1)*1.; cc*=1.-.5*smoothstep(.05,.0,abs(n.y*3.-.35)); } o=vec4(cc,a); o.rgb+=uPlA*.25*pow(1.-n.z,3.)*l; }
+      if(uPlR>0.){ vec2 g=vec2(q.x+q.y*.32,(q.y-q.x*.18)*3.6); float R=length(g); float b=smoothstep(1.35,1.42,R)*smoothstep(2.35,2.28,R); float s=textureLod(uN2,vec2(R*.9,.37),0.).r*.7+textureLod(uN2,vec2(R*4.1,.71),1.).g*.3; b*=smoothstep(.25,.6,s)*.85*(1.-.8*smoothstep(.03,.0,abs(R-1.95))); if((q.y-q.x*.18)>0.)b*=1.-a; vec3 rc=mix(uPlB,uPlA,s)*.9; o=vec4(mix(o.rgb,rc,b),max(o.a,b)); } return o; }
     void main(){ vec3 d=normalize(vD); vec2 uv=skyUV(d);
       vec2 tx=vec2(.8/2048.,.8/1024.); vec3 c=(textureLod(uSky,uv,0.).rgb*2.+textureLod(uSky,uv+tx,0.).rgb+textureLod(uSky,uv-tx,0.).rgb+textureLod(uSky,uv+vec2(tx.x,-tx.y),0.).rgb+textureLod(uSky,uv+vec2(-tx.x,tx.y),0.).rgb)/6.; float m=dot(d,uSun);
-      if(uNight>0.){ float lum=dot(c,vec3(.33)); float clr=smoothstep(.9,.18,lum); c+=(stars(d)*clr*smoothstep(-.01,.12,d.y)+aurora(d)*mix(.35,1.,clr))*uNight; float mr=acos(clamp(m,-1.,1.)); vec3 X=normalize(cross(uSun,vec3(0,1,0))),Y=cross(X,uSun); vec2 mq=vec2(dot(d,X),dot(d,Y))/.0125; float ml=length(mq); c+=vec3(1.,.97,.9)*(smoothstep(1.,.93,ml)*(5.5-3.*smoothstep(.35,.7,textureLod(uN2,mq*.11+.2,0.).r))+exp(-mr*26.)*.22+exp(-mr*6.)*.05); }
-      else c+=uSunC*(smoothstep(.99994,.99998,m)*40.+pow(max(m,0.),1800.)*.35+pow(max(m,0.),220.)*.05);
+      if(uNight>0.){ float lum=dot(c,vec3(.33)); float clr=smoothstep(.9,.18,lum); c+=(stars(d)*clr*smoothstep(-.01,.12,d.y)+aurora(d)*mix(.35,1.,clr)*uAur)*uNight; float mr=acos(clamp(m,-1.,1.)); vec3 X=normalize(cross(uSun,vec3(0,1,0))),Y=cross(X,uSun); vec2 mq=vec2(dot(d,X),dot(d,Y))/.0125; float ml=length(mq); c+=vec3(1.,.97,.9)*(smoothstep(1.,.93,ml)*(5.5-3.*smoothstep(.35,.7,textureLod(uN2,mq*.11+.2,0.).r))+exp(-mr*26.)*.22+exp(-mr*6.)*.05); }
+      else { if(uSpace>0.)c+=stars(d)*uSpace*1.4; c+=uSunC*(smoothstep(.99994,.99998,m)*40.+pow(max(m,0.),1800.)*.35+pow(max(m,0.),220.)*.05)*(1.-uSpace*.0); }
+      { vec4 pl=planet(d); if(pl.a>0.){ vec3 h=sky(vec3(d.x,max(d.y,.02),d.z),2.); float sc=uSpace>.5?2.4:dot(uSunC,vec3(.333))*.16; c=mix(c,pl.rgb*sc+h*(1.-uSpace)*.75,pl.a*smoothstep(-.02,.06,d.y)); } }
       c*=1.+uFlash*(2.5+2.*textureLod(uN2,d.xz/(d.y+.3)*.3,0.).r);
       gl_FragColor=vec4(min(cloudSea(c,d,9e4),vec3(900.)),1.); }`, { uIP: { value: new THREE.Matrix4() } }, { depthWrite: false, depthFunc: THREE.LessEqualDepth });
   const s = new THREE.Mesh(g, m); s.frustumCulled = false; s.renderOrder = 50;

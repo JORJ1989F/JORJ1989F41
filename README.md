@@ -2,8 +2,10 @@
 
 **Shadowskim** is a realistic 3D wingsuit flying game. Step off a ledge, skim the rock close enough to chase your own shadow, thread the rings, then open the parachute and land on the light.
 
-- 105 maps with 20 launch points on each: valleys, fjords, lone peaks, rock towers, karst, canyons, sea cliffs, volcanoes and granite spires
-- Every one of the 2,100 launches has been test-flown by the autopilot
+- 225 maps with 20 launch points on each: valleys, fjords, lone peaks, karst, canyons and volcanoes, plus giant pits, wonders of the world, mile-high towers, cranes, bridges and water towers, floating islands and other planets
+- 20 of them start on a mountain far out of town and land in the middle of a big city
+- Every one of the 4,500 launches has been test-flown by the autopilot
+- Cities with lit windows, shops and roof gear, farmland with hedges, lanes, farmyards and traffic, and air that fades into the horizon the way it really does
 - Nine kinds of light: made for this map, above the clouds, misty dawn, morning, midday, golden evening, red sunset, thunderstorm and northern lights
 - Waterfalls, lava, sailing boats, birds, rain, lightning, and hot-air balloons you can bounce off
 - Boost, barrel rolls and flips, updrafts, near misses, and a chain that multiplies what each one is worth
