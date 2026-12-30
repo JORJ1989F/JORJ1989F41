@@ -5,6 +5,7 @@ import { Input } from './input.js';
 import { PLACES, LIGHTS } from './places.js';
 import { SUITS } from './flight.js';
 import { QUALITY } from './engine.js';
+import { visit } from './more.js';
 
 const KEY = 'shadowskim.v1', store = { get() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }, set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { } } };
 const saved = store.get(), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, coarse = matchMedia('(pointer:coarse)').matches;
@@ -30,7 +31,7 @@ function act(a, v, pad) {
   if (!game || busy) return; const s = game.state; if (['tap', 'go', 'jump'].includes(a)) game.snd.start(); const boxed = !$('#resBox').hidden || !$('#pauseBox').hidden || !$('#menu').hidden;
   if (pad && boxed) { if (['up', 'down', 'left', 'right'].includes(a)) return ui.nav(a); if (a === 'jump') { const e = document.activeElement; if (e && e.matches('button') && e.offsetParent) e.click(); else ui.nav('down'); return; } if (a === 'rewind') { if (s === 'pause') return act('resume'); const f = document.activeElement?.closest?.('#panel'); if (s === 'menu' && f) document.querySelector(`.bd[data-p="${ui.cur}"]`)?.focus(); return; } if (s === 'menu') { if (a === 'prev' || a === 'next') return ui.board(a === 'next' ? 1 : -1); if (a === 'pause') return act('go'); return; } if (['view', 'smoke', 'prev', 'next', 'restart', 'trick'].includes(a)) return; }
   switch (a) {
-    case 'tap': game.snd.tap(); break; case 'go': go(); break; case 'launches': launches(); break; case 'volume': game.snd.volume(opt.volume); break;
+    case 'tap': game.snd.tap(); break; case 'visit': save(); try { sessionStorage.setItem('skim.board', ui.cur); } catch (e) { } visit(v, on => { window.__stopLoop = on; game.snd.pause(on); if (!on) { ui.open(ui.cur, true); document.querySelector('#panel .card')?.focus({ preventScroll: true }); } }); break; case 'go': go(); break; case 'launches': launches(); break; case 'volume': game.snd.volume(opt.volume); break;
     case 'changed': if (v === 'place') opt.launch = 0; if (v === 'launch' && !dirty.place) { game.setLaunch(); game.menu(); } if (v === 'win' || v === 'res') size(); if (v === 'place' || v === 'light' || v === 'quality') { dirty[v] = 1; if (v !== 'quality' && opt.place === game.refId && opt.light === loadedLight) delete dirty[v]; } if (v === 'suit' && s === 'menu') game.menu(); if (v === 'invert') input.invert = opt.invert; break;
     case 'jump': if (s === 'ready' || s === 'fly') game.jump(); else if ((s === 'crash' || s === 'down') && game.wreck && game.dt > 0.9) game.wreck.done = true; break; case 'view': if (s !== 'menu') game.cam(); break; case 'trick': if (s === 'fly') game.trick(v); break; case 'prev': if (s === 'fly') { const i = input; game.trick(Math.abs(i.pitch) > Math.abs(i.roll) && Math.abs(i.pitch) > .35 ? (i.pitch < 0 ? 'F' : 'B') : i.roll < 0 ? 'L' : 'R'); } break; case 'smoke': game.smokeOn = !game.smokeOn; break;
     case 'restart': case 'again': if (playing()) { ui.result(null); ui.pause(false); game.snd.pause(false); game.begin(); document.activeElement?.blur?.(); } break;
@@ -40,7 +41,7 @@ function act(a, v, pad) {
     case 'menu': ui.pause(false); game.snd.pause(false); toMenu(); break; case 'stick': ui.stick(v); break; case 'hold': input.touch[v[0]] = v[1]; break;
   }
 }
-ui.act = act; let loadedLight = opt.light; const input = new Input(stage, act); input.invert = opt.invert; input.playing = () => playing() && game.state !== 'pause' && $('#resBox').hidden; const res0 = ui.result.bind(ui); ui.result = r => { if (r) finish(); res0(r); };
+ui.act = act; try { ui.cur = sessionStorage.getItem('skim.board') || ui.cur; sessionStorage.removeItem('skim.board'); } catch (e) { } let loadedLight = opt.light; const input = new Input(stage, act); input.invert = opt.invert; input.playing = () => playing() && game.state !== 'pause' && $('#resBox').hidden; const res0 = ui.result.bind(ui); ui.result = r => { if (r) finish(); res0(r); };
 
 let last = 0; function loop(t) {
   requestAnimationFrame(loop); if (!game || busy || !game.ready || document.hidden || window.__stopLoop) { last = t; return; } const raw = t - last; if (game.state === 'menu' && raw < 29) return; last = t; const dt = Math.min(0.05, Math.max(0.001, raw / 1000)); if (raw < 400) avg += (raw - avg) * 0.08; ui.kind = input.kind; ui.padName = input.padName; input.update(dt); if (game.state === 'menu') ui.shoot(game); game.tick(dt, input); ui.frame(game); ui.bar(game); if (game.team.length || game.E.props.target) { }

@@ -51,6 +51,7 @@ h1::after{content:"Shadowskim";position:absolute;left:0;top:100%;color:#000;opac
 .grid.s .card b{font-size:14px}.grid.s .card div{padding:6px 8px 7px}
 .grid.m{grid-template-columns:repeat(auto-fill,minmax(min(200px,46%),1fr))}.grid.m .card span{font-size:13px}
 .lp{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px;align-items:start}#relief{position:sticky;top:0;aspect-ratio:1;background:#23282d}#relief canvas{display:block;width:100%;height:100%}.card .pic{display:block;width:100%;aspect-ratio:16/9;background:#39424a url(img/maps.jpg)}.card canvas{display:block;width:100%;aspect-ratio:16/9;background:#39424a}
+.picks h3{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.picks h3 span{font-weight:400;font-size:15px;color:#c9d0d5}
 .pin{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;padding:0;border:2px solid var(--ink);background:var(--sign);color:var(--ink);font:700 13px/18px "Istok Web",Arial,sans-serif;text-align:center}.pin[aria-pressed=true]{background:var(--blaze);color:#fff;z-index:2;width:30px;height:30px;margin:-15px 0 0 -15px;font-size:16px}.pin:hover{background:#fff;z-index:3}.pin:focus-visible{z-index:3}
 @media(max-width:1000px){.lp{grid-template-columns:minmax(0,1fr)}#relief{position:relative;width:min(340px,100%)}}
 .row{margin:18px 0 0}.row h3{margin:0 0 7px;font-size:17px}
@@ -71,6 +72,8 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 8px;t
   <button class="bd" data-p="mode"><b>Flight</b><span></span></button>
   <button class="bd" data-p="suit"><b>Suit</b><span></span></button>
   <button class="bd" data-p="light"><b>Light</b><span></span></button>
+  <button class="bd" data-p="sims"><b>Headcam sims</b><span></span></button>
+  <button class="bd" data-p="rally"><b>Rally</b><span></span></button>
   <button class="bd" data-p="set"><b>Settings</b></button>
   <button class="bd" data-p="how"><b>How to fly</b></button>
   <button class="bd" data-p="log"><b>Logbook</b><span></span></button>
@@ -131,7 +134,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 8px;t
 <div class="boxed" id="resBox" hidden><div class="sheet" id="res"></div></div>
 <div id="padbar" hidden></div>
 <div id="load"><h1>Shadowskim</h1><div class="bar" role="progressbar" aria-label="Loading"><i></i></div><p id="ltxt">Loading</p><p style="font-size:13px">Produced by Jack Orville Rose Jr 2026</p></div>
-<div id="stamp">Last updated Dec 30, 2026, 1:38 AM</div>
+<div id="stamp">Last updated Dec 30, 2026, 2:08 AM</div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

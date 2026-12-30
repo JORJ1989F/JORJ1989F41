@@ -17,13 +17,24 @@
 - Keyboard and mouse, controller or touch
 - Draws at up to 4K, and lowers the resolution by itself when it has to
 
-The maps are sculpted for this game and are not maps of real places.
+## Two more games live here
+
+Both open from Shadowskim's own menu, with a picture for every choice and a button that brings you back. This is their home now, so they are no longer in the library by themselves.
+
+- **Headcam sims**: 42 first-person simulators seen through a helmet camera: skiing, ski jumping, luge, snowmobiles, downhill bikes, motocross, a fighter jet, pylon racing, skydiving, an eagle, a drone, surfing, kayaking, orcas, a cliff jump, a house fire, a space docking and more. Bronze, silver and gold in each.
+- **Rally**: Gatepost 83, a 1983 rally coupe from the driver's seat. Thirty stages in six regions, each way, with spoken pace notes and stone gates barely wider than the car.
+
+Medals, times and settings from before carry over, because the games keep them under the same names in your browser.
+
+The Shadowskim maps are sculpted for this game and are not maps of real places.
 
 Part of [J@ck's Projects](https://jorj1989f.github.io/JORJ1989F10/).
 
 | Title | Folder |
 | --- | --- |
 | Shadowskim | `games/shadowskim/` |
+| Headcam Simulators | `games/shadowskim/headcam/` |
+| Gatepost 83 | `games/shadowskim/gatepost/` |
 
 ## Turn the site on
 
@@ -47,6 +58,8 @@ Everything the game needs is in its folder, so it also plays with no connection.
 | `tools/` | The Python and Node programs that sculpt the maps and find the launch points |
 
 Rock, grass and soil scans are from ambientCG (CC0). Foliage and bark pictures are from EZ-Tree by Dan Greenheck (MIT).
+
+Headcam Simulators lists its photo scans and people in `headcam/LICENSES.txt`. Gatepost 83 is drawn and sounded in code; its lettering is Barlow and Caveat (SIL Open Font License).
 
 Produced by Jack Orville Rose Jr 2026
 
