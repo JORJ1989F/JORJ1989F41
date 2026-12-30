@@ -13,12 +13,12 @@ export const G = {
   uCloudS: { value: new THREE.Vector4(1 / 5200, 0.5, 0, 0) }, uAlb: { value: null }, uNrm: { value: null }, uRN: { value: null }, uRC: { value: null }, uAmb: { value: 1.42 },
   uSea: { value: new THREE.Vector4(0, 100, 0, 1) }, uSeaA: { value: 1 }, uNight: { value: 0 }, uFlash: { value: 0 }, uLava: { value: 0 },
   uDry: { value: new THREE.Vector4(0, 0, 0, 0) }, uOcc: { value: null }, uBR: { value: V3(6.6, 13.2, 27) }, uSpace: { value: 0 }, uAur: { value: 1 }, uPl: { value: new THREE.Vector4(0, 1, 0, 0) }, uPlA: { value: V3(1, 1, 1) }, uPlB: { value: V3(1, 1, 1) }, uPlR: { value: 0 },
-  uEye: { value: V3(0, 0, 0) }, uWind: { value: new THREE.Vector2(1, 0) }, uSunVis: { value: 1 },
+  uBnc: { value: V3(0, 0, 0) }, uEye: { value: V3(0, 0, 0) }, uWind: { value: new THREE.Vector2(1, 0) }, uSunVis: { value: 1 },
 };
 
 export const COMMON = /* glsl */`
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray; precision highp sampler3D; precision highp sampler2DShadow;
-uniform float uTime, uWater, uShOn, uAmb, uNight, uFlash, uSeaA, uSpace; uniform vec4 uSea, uDry; uniform vec3 uBR; uniform vec3 uSun, uSunC, uHazeC, uPX, uPY, uEye; uniform vec4 uAir, uHS, uCloudS; uniform vec2 uWind;
+uniform float uTime, uWater, uShOn, uAmb, uNight, uFlash, uSeaA, uSpace; uniform vec4 uSea, uDry; uniform vec3 uBR; uniform vec3 uBnc; uniform vec3 uSun, uSunC, uHazeC, uPX, uPY, uEye; uniform vec4 uAir, uHS, uCloudS; uniform vec2 uWind;
 uniform sampler2D uSky, uHN, uNN, uN2, uPS, uOcc; uniform sampler2DArray uHF, uNF; uniform sampler2DShadow uShA, uShB; uniform mat4 uMA, uMB; uniform vec3 uPP[4];
 #define PI 3.14159265
 #define sat(x) clamp(x,0.,1.)
@@ -92,7 +92,7 @@ float pilotShade(vec3 p){ float s=1.; for(int i=0;i<4;i++){ vec3 d=p-uPP[i]; flo
   float l=log2(max(t*.0093/3.6*256.,1.)); float a=textureLod(uPS,(clamp(q+.5,.02,.98)+vec2(i&1,i>>1))*.5,l).r; s*=1.-a*.93*(1.-smoothstep(120.,420.,t)); } return s; }
 // sunlight reaching a point that may be above the ground
 float sunBig(vec3 p){ vec4 a=infoL(p.xz); float up=p.y-groundQ(p.xz); return smoothstep(2.+up*.01,-2.-up*.01,a.z-up); }
-vec3 ambient(vec3 n){ vec3 a=sky(normalize(vec3(n.x,max(n.y,.05)+.25,n.z)),7.); a=mix(vec3(dot(a,vec3(.25,.55,.2)))*vec3(1.04,1.,.95),a,.42); return a*uAmb*(1.+uFlash*5.); }
+vec3 ambient(vec3 n){ vec3 a=sky(normalize(vec3(n.x,max(n.y,.05)+.25,n.z)),7.); a=mix(vec3(dot(a,vec3(.25,.55,.2)))*vec3(1.04,1.,.95),a,.42); return a*uAmb*(1.+uFlash*5.)+uBnc*sat(.5-n.y*.55)*(1.+.35*dot(normalize(n.xz+1e-4),normalize(-uSun.xz+1e-4))); }
 `;
 
 // Ground textures: each layer is stored grey-centred so places can tint it.

@@ -72,15 +72,22 @@ export class Engine {
     for (let i = 0; i < 4; i++) { const p = this.pilots[i], c = G.uPP.value[i]; if (!p || !p.group.visible) { c.set(0, -1e6, 0); continue; } c.copy(p.pos); any = true; const cam = this.psCam; const m = this.pm.makeBasis(X, Y, S).setPosition(c.x + S.x * 15, c.y + S.y * 15, c.z + S.z * 15); cam.matrixAutoUpdate = false; cam.matrix.copy(m); cam.matrixWorld.copy(m); cam.matrixWorldInverse.copy(m).invert(); cam.matrixWorldAutoUpdate = false; this.ps.viewport.set((i & 1) * 256, (i >> 1) * 256, 256, 256); r.setRenderTarget(this.ps); r.autoClear = false; p.castShadow(r, cam); r.autoClear = true; }
     this.ps.texture.generateMipmaps = true; this.ps.viewport.set(0, 0, 512, 512); r.autoClear = false; r.setRenderTarget(this.ps); this.psScene.overrideMaterial = null; r.render(this.psScene, this.psCam); r.autoClear = true; r.setRenderTarget(null);
   }
+  // light that comes back up: sunlight off the ground in the ground's own colour, and at night the lamps of a town below
+  glow(x, y, z) {
+    const p = this.place, K = this.K, L = p.levels || [0, 0, 1e5], b = G.uBnc.value, C = G.uSunC.value, S = G.uSun.value, g = this.T.h(x, z), up = Math.max(0, y - g), wet = g < this.T.water + 1, sn = !wet && g > (L[2] ?? 1e5) + 60;
+    const a = wet ? [.05, .10, .13] : sn ? [.80, .84, .92] : [0, 1, 2].map(i => ((p.cGrass?.[i] ?? .1) + (p.cGrass2?.[i] ?? .1) + (p.cScree?.[i] ?? .3) * 1.4 + (p.cRock?.[i] ?? .3) * .6) / 4 * 1.25), k = .16 * Math.max(S.y, .10), t = K.night && p.town ? p.town * Math.exp(-up / 320) * .05 : 0, f = 1 - Math.exp(-(this.dtl || .016) * 2.5);
+    b.x += (C.x * k * a[0] + t - b.x) * f; b.y += (C.y * k * a[1] + t * .60 - b.y) * f; b.z += (C.z * k * a[2] + t * .30 - b.z) * f;
+  }
   frame(dt, o = {}) {
+    this.dtl = dt; this.post.on.ao = this.q.lod > 3.5 ? 1 : 0;
     const r = this.r, cam = this.cam; r.info.reset(); this.time += dt; G.uTime.value = this.time; G.uCloudS.value.z += dt * 0.0009; const px = Math.min(this.vw * this.vh, 8.3e6), w = this.vw * this.scale, h = this.vh * this.scale;
     if (this.canvas.width !== this.vw || this.canvas.height !== this.vh) r.setSize(this.vw, this.vh, false); this.post.size(w, h, this.q.msaa); cam.aspect = this.vw / this.vh; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const e = cam.matrixWorld.elements; G.uEye.value.set(e[12], e[13], e[14]);
     this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm); const fl = Math.hypot(e[8], e[10]) + 1e-6; this.shadows(e[12], e[13], e[14], -e[8] / fl, -e[10] / fl); this.pilotShadow();
     this.tg.update(cam); this.forest.update(this.fr, e[12], e[13], e[14]); this.props.update(dt, cam, o); this.cover.update(cam); this.life.update(dt, cam, this.snd, this.calm); this.struct?.update(dt);
-    r.setRenderTarget(this.post.main); r.setClearColor(0, 1); r.clear(); r.render(this.scene, cam);
+    this.glow(e[12], e[13], e[14]); r.setRenderTarget(this.post.main); r.setClearColor(0, 1); r.clear(); r.render(this.scene, cam);
     // is the sun in frame and unblocked?
     const S = G.uSun.value, v = this._v || (this._v = new THREE.Vector3()), s2 = this._s || (this._s = new THREE.Vector2()); v.set(e[12] + S.x * 1e4, e[13] + S.y * 1e4, e[14] + S.z * 1e4).project(cam); let fl2 = 0; if (v.z < 1 && Math.abs(v.x) < 1.25 && Math.abs(v.y) < 1.25 && this.clearSun(G.uEye.value)) fl2 = 1; if (v.z >= 1) this.fl = 0; this.fl = (this.fl || 0) + (fl2 - (this.fl || 0)) * Math.min(1, dt * 7); s2.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
-    this.post.render(cam, dt, { flare: this.fl * (this.K.night ? 0.05 : 0.5), sun: s2, ray: v.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(v.x), Math.abs(v.y)) - 0.9) * 1.6) * (this.K.night ? 0.25 : this.K.storm ? 0.7 : 1) : 0, exp: this.K.exp || 1, grade: this.K.grade, t: this.time, ...o });
+    this.post.render(cam, dt, { flare: this.fl * (this.K.night ? 0.05 : 0.5), sun: s2, ray: v.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(v.x), Math.abs(v.y)) - 0.9) * 1.6) * (this.K.night ? 0.25 : this.K.storm ? 0.7 : 1) : 0, exp: this.K.exp || 1, grade: this.K.grade, cs: this.K.night ? 0 : this.K.storm ? .08 : .42, t: this.time, ...o });
   }
 }
 function d_base(T, p) { return T.meta.lz[1]; }
