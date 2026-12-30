@@ -1,0 +1,81 @@
+// Shared shader code and the uniforms that every material reads.
+import * as THREE from '../lib/three.module.min.js';
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+
+export const G = {
+  uTime: { value: 0 }, uSun: { value: V3(0, 1, 0) }, uSunC: { value: V3(1, 1, 1) },
+  uSky: { value: null }, uAir: { value: new THREE.Vector4(2e-5, 0, 1200, 1) }, uHazeC: { value: V3(1, 1, 1) },
+  uHN: { value: null }, uHF: { value: null }, uNN: { value: null }, uNF: { value: null },
+  uHS: { value: new THREE.Vector4(6144, 12288, 65536, 0) }, uWater: { value: -1e5 }, uN2: { value: null },
+  uShA: { value: null }, uShB: { value: null }, uMA: { value: new THREE.Matrix4() }, uMB: { value: new THREE.Matrix4() },
+  uShOn: { value: 0 }, uPS: { value: null }, uPX: { value: V3(1, 0, 0) }, uPY: { value: V3(0, 1, 0) },
+  uPP: { value: [V3(0, -1e6, 0), V3(0, -1e6, 0), V3(0, -1e6, 0), V3(0, -1e6, 0)] },
+  uCloudS: { value: new THREE.Vector4(1 / 5200, 0.5, 0, 0) }, uAlb: { value: null }, uNrm: { value: null }, uRN: { value: null }, uRC: { value: null }, uAmb: { value: 1.12 },
+  uEye: { value: V3(0, 0, 0) }, uWind: { value: new THREE.Vector2(1, 0) }, uSunVis: { value: 1 },
+};
+
+export const COMMON = /* glsl */`
+precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray; precision highp sampler3D; precision highp sampler2DShadow;
+uniform float uTime, uWater, uShOn, uAmb; uniform vec3 uSun, uSunC, uHazeC, uPX, uPY, uEye; uniform vec4 uAir, uHS, uCloudS; uniform vec2 uWind;
+uniform sampler2D uSky, uHN, uNN, uN2, uPS; uniform sampler2DArray uHF, uNF; uniform sampler2DShadow uShA, uShB; uniform mat4 uMA, uMB; uniform vec3 uPP[4];
+#define PI 3.14159265
+#define sat(x) clamp(x,0.,1.)
+float hash12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+void bsw(vec2 uv,float N,out vec4 c,out vec2 w){ vec2 p=uv*N-.5,i=floor(p),f=p-i,f2=f*f,f3=f2*f;
+  vec2 w0=(1.-3.*f+3.*f2-f3)/6., w1=(4.-6.*f2+3.*f3)/6., w3=f3/6., g0=w0+w1, g1=1.-g0;
+  c=vec4((i-.5+w1/g0)/N,(i+1.5+w3/g1)/N); w=g1; }
+float bs(sampler2D t,vec2 uv,float N){ vec4 c; vec2 w; bsw(uv,N,c,w);
+  return mix(mix(textureLod(t,c.xy,0.).r,textureLod(t,c.zy,0.).r,w.x),mix(textureLod(t,c.xw,0.).r,textureLod(t,c.zw,0.).r,w.x),w.y); }
+float bsa(sampler2DArray t,vec2 uv,float l,float N){ vec4 c; vec2 w; bsw(uv,N,c,w);
+  return mix(mix(textureLod(t,vec3(c.xy,l),0.).r,textureLod(t,vec3(c.zy,l),0.).r,w.x),mix(textureLod(t,vec3(c.xw,l),0.).r,textureLod(t,vec3(c.zw,l),0.).r,w.x),w.y); }
+vec2 lvw(vec2 p){ float e=max(abs(p.x),abs(p.y)); return vec2(smoothstep(.93,.985,e/(uHS.x*.5)),smoothstep(.93,.985,e/(uHS.y*.5))); }
+float ground(vec2 p){ vec2 w=lvw(p); float a=0.; if(w.x<1.)a=bs(uHN,p/uHS.x+.5,2048.); if(w.x<=0.)return a;
+  float b=0.; if(w.y<1.)b=bsa(uHF,p/uHS.y+.5,0.,1024.); if(w.y>0.)b=mix(b,bsa(uHF,p/uHS.z+.5,1.,1024.),w.y); return mix(a,b,w.x); }
+float groundQ(vec2 p){ vec2 w=lvw(p); return w.x<.5?textureLod(uHN,p/uHS.x+.5,0.).r:w.y<.5?textureLod(uHF,vec3(p/uHS.y+.5,0.),0.).r:textureLod(uHF,vec3(p/uHS.z+.5,1.),0.).r; }
+// nx, nz, shadow edge height above ground, sky visibility
+vec4 info(vec2 p){ vec2 w=lvw(p); vec4 a=vec4(0); if(w.x<1.)a=texture(uNN,p/uHS.x+.5); if(w.x<=0.)return a;
+  vec4 b=vec4(0); if(w.y<1.)b=texture(uNF,vec3(p/uHS.y+.5,0.)); if(w.y>0.)b=mix(b,texture(uNF,vec3(p/uHS.z+.5,1.)),w.y); return mix(a,b,w.x); }
+vec4 infoL(vec2 p){ vec2 w=lvw(p); return w.x<.5?textureLod(uNN,p/uHS.x+.5,0.):w.y<.5?textureLod(uNF,vec3(p/uHS.y+.5,0.),0.):textureLod(uNF,vec3(p/uHS.z+.5,1.),0.); }
+vec2 skyUV(vec3 d){ return vec2(atan(d.z,d.x)/(2.*PI)+.5, sqrt(sat((asin(clamp(d.y,-1.,1.))+.12)/(PI*.5+.12)))); }
+vec3 sky(vec3 d,float l){ return textureLod(uSky,skyUV(d),l).rgb; }
+float airI(float y0,float dy,float d,float H){ float k=dy/H; return exp(-(y0)/H)*(abs(k*d)<1e-3?d:(1.-exp(-k*d))/k); }
+vec4 air(vec3 wp){ // rgb: light scattered in, a: used for transmittance luminance
+  return vec4(0); }
+vec3 applyAir(vec3 c,vec3 wp){ vec3 v=wp-uEye; float d=length(v); vec3 r=v/max(d,1e-3);
+  float iM=airI(max(uEye.y-uAir.y,-200.),r.y,d,uAir.z)*uAir.x, iR=airI(uEye.y,r.y,d,8200.)*uAir.w;
+  vec3 bR=vec3(5.8,13.5,33.1)*1e-6*iR, od=bR+iM; vec3 T=exp(-od);
+  vec3 hd=normalize(vec3(r.x,max(r.y,.015)*.6+.02,r.z)); vec3 hz=sky(hd,4.5);
+  float mu=dot(r,uSun); float fw=.75+.9*pow(sat(mu*.5+.5),6.);
+  vec3 S=(hz*mix(vec3(.62,.82,1.12),uHazeC*fw,vec3(iM/(iM+bR.g+1e-5)))); return c*T+S*(1.-T); }
+float cloudShade(vec2 p,float y){ vec2 q=p+uSun.xz/max(uSun.y,.15)*(3600.-y); float n=texture(uN2,q*uCloudS.x+uCloudS.zw).r*.72+texture(uN2,q*uCloudS.x*3.1-uCloudS.zw).r*.28; return mix(1.,.38,smoothstep(uCloudS.y+.04,uCloudS.y+.18,n)); }
+float pcf(sampler2DShadow s,vec3 c,float t){ float v=0.; v+=texture(s,c); v+=texture(s,c+vec3(t,t*.5,0)); v+=texture(s,c+vec3(-t*.5,t,0)); v+=texture(s,c+vec3(-t,-t*.5,0)); v+=texture(s,c+vec3(t*.5,-t,0)); return v*.2; }
+float treeShade(vec3 p,vec3 n){ if(uShOn<.5)return 1.; vec3 q=p+n*.25; vec3 a=(uMA*vec4(q,1.)).xyz; vec2 e=abs(a.xy-.5); float m=max(e.x,e.y);
+  if(m<.49&&a.z<1.){ float v=pcf(uShA,vec3(a.xy,a.z-.0006),1./2048.); return mix(v,1.,smoothstep(.44,.49,m)*0.); }
+  vec3 b=(uMB*vec4(p+n*.8,1.)).xyz; e=abs(b.xy-.5); m=max(e.x,e.y); if(m<.49&&b.z<1.)return mix(pcf(uShB,vec3(b.xy,b.z-.001),.8/2048.),1.,smoothstep(.42,.49,m)); return 1.; }
+float pilotShade(vec3 p){ float s=1.; for(int i=0;i<4;i++){ vec3 d=p-uPP[i]; float t=-dot(d,uSun); if(t<.4)continue; vec2 q=vec2(dot(d,uPX),dot(d,uPY))/3.6; vec2 e=abs(q); if(max(e.x,e.y)>.5)continue;
+  float l=log2(max(t*.0093/3.6*256.,1.)); float a=textureLod(uPS,(clamp(q+.5,.02,.98)+vec2(i&1,i>>1))*.5,l).r; s*=1.-a*.93*(1.-smoothstep(120.,420.,t)); } return s; }
+// sunlight reaching a point that may be above the ground
+float sunBig(vec3 p){ vec4 a=infoL(p.xz); float up=p.y-groundQ(p.xz); return smoothstep(2.+up*.01,-2.-up*.01,a.z-up); }
+vec3 ambient(vec3 n){ vec3 a=sky(normalize(vec3(n.x,max(n.y,.05)+.25,n.z)),7.); a=mix(vec3(dot(a,vec3(.25,.55,.2))),a,.55); return a*uAmb; }
+`;
+
+// Ground textures: each layer is stored grey-centred so places can tint it.
+export const TEXLIB = /* glsl */`
+uniform sampler2DArray uAlb, uNrm, uRN, uRC;
+vec3 T3(vec2 u,float l){ return texture(uAlb,vec3(u,l)).rgb*2.; }
+vec3 N3(vec2 u,float l){ vec3 t=texture(uNrm,vec3(u,l)).rgb; return vec3(t.xy*2.-1.,t.z); }
+`;
+
+export function mat(vs, fs, uniforms = {}, opt = {}) {
+  return new THREE.ShaderMaterial({ vertexShader: COMMON + vs, fragmentShader: COMMON + fs, uniforms: { ...G, ...uniforms }, ...opt });
+}
+
+// Full-screen pass helper
+const tri = new THREE.BufferGeometry();
+tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+const cam = new THREE.Camera(); const scn = new THREE.Scene(); const mesh = new THREE.Mesh(tri); mesh.frustumCulled = false; scn.add(mesh);
+export const FSV = 'varying vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,1.,1.); }';
+export function pass(renderer, material, target, layer = 0) { mesh.material = material; renderer.setRenderTarget(target, layer); renderer.render(scn, cam); }
+export function pmat(fs, uniforms = {}, common = false, opt = {}) {
+  return new THREE.ShaderMaterial({ vertexShader: FSV, fragmentShader: (common ? COMMON : 'precision highp float; precision highp sampler2D; precision highp sampler2DArray; precision highp sampler3D;\n') + fs, uniforms: common ? { ...G, ...uniforms } : uniforms, depthTest: false, depthWrite: false, ...opt });
+}

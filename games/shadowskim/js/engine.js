@@ -1,0 +1,80 @@
+// Puts one place on screen: loads it, lights it, and draws every frame.
+import * as THREE from '../lib/three.module.min.js';
+import { G } from './gl.js';
+import { Sky, skyDome } from './sky.js';
+import { TerrainGfx } from './terrain.js';
+import { Forest } from './forest.js';
+import { Post } from './post.js';
+import { loadShared, loadPlace, pick } from './load.js';
+import { sunVec } from './places.js';
+import { Props } from './props.js';
+import { Cover } from './cover.js';
+
+export const QUALITY = {
+  low: { name: 'Light', lq: 1, lod: 3.2, disp: 0.8, tex: 512, rock: 1024, aniso: 2, card: 96, gap: 6.4, trees: 60000, near: 34, far: 1500, msaa: 2, shadow: 1024, cover: 0.3, maxPx: 2.1e6 },
+  mid: { name: 'Standard', pom: 9, poms: 4, lod: 3.7, disp: 1, tex: 1024, rock: 1024, aniso: 4, card: 160, gap: 5.2, trees: 130000, near: 48, far: 2300, msaa: 4, shadow: 2048, cover: 0.6, maxPx: 3.7e6 },
+  high: { name: 'High', pom: 14, poms: 6, lod: 4.6, disp: 1, tex: 1024, rock: 2048, aniso: 8, card: 224, gap: 4.7, trees: 230000, near: 64, far: 3200, msaa: 4, shadow: 2048, cover: 1, maxPx: 8.3e6 },
+};
+const breathe = () => new Promise(r => setTimeout(r, 0));
+
+export class Engine {
+  constructor(canvas, qname) {
+    this.canvas = canvas; this.r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: !!window.__keep });
+    const r = this.r; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = false; r.shadowMap.enabled = false; r.setPixelRatio(1);
+    const gl = r.getContext(); if (!gl.getExtension('EXT_color_buffer_float')) gl.getExtension('EXT_color_buffer_half_float'); this.floatLinear = !!gl.getExtension('OES_texture_float_linear');
+    this.setQuality(qname); this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(72, 16 / 9, 0.12, 90000); this.scene.matrixWorldAutoUpdate = true;
+    this.post = new Post(r); this.scale = 1; this.time = 0; this.dome = skyDome(); this.scene.add(this.dome); this.casters = new THREE.Scene();
+    this.shCam = [new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 7000), new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 7000)]; this.shR = [130, 640]; this.shC = [null, null]; this.shSet = null;
+    this.makeShadow(); this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.pilots = []; this.view = {};
+    // small shadow atlas for the pilots themselves
+    this.ps = new THREE.WebGLRenderTarget(512, 512, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false, format: THREE.RedFormat }); r.initRenderTarget(this.ps); G.uPS.value = this.ps.texture; this.psCam = new THREE.OrthographicCamera(-1.8, 1.8, 1.8, -1.8, 0.1, 40); this.psMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }); this.psScene = new THREE.Scene();
+  }
+  setQuality(n) { this.qname = n; this.q = QUALITY[n]; }
+  makeShadow() {
+    this.sh = [0, 1].map(() => { const n = this.q.shadow; const d = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; return new THREE.WebGLRenderTarget(n, n, { depthTexture: d, format: THREE.RedFormat, generateMipmaps: false }); });
+    G.uShA.value = this.sh[0].depthTexture; G.uShB.value = this.sh[1].depthTexture;
+  }
+  async shared(prog) { if (this.lib) return; this.lib = await loadShared(this.q, prog); this.sky = new Sky(this.r, this.lib.n3); }
+  async load(place, light, say) {
+    const step = (t, f) => { say(t, f); return breathe(); }; await step('Loading rock and grass', 0.02); await this.shared(f => say('Loading rock and grass', 0.02 + f * 0.2));
+    const s = sunVec(place, light); G.uSun.value.set(...s).normalize(); const evening = light === 'evening';
+    if (!this.pd || this.pd.id !== place.id) { this.unload(); const d = await loadPlace(place.id, f => say('Reading the mountain', 0.22 + f * 0.2)); d.id = place.id; d.T.woodH = place.treeH[1]; this.pd = d; await step('Shaping the ground', 0.44); this.place = place; this.T = d.T; this.tg = new TerrainGfx(this.r, d.T, place, { mask: d.maskTex, road: d.roadTex }, this.q); this.scene.add(this.tg.mesh); this.fresh = true; } else this.fresh = false;
+    G.uAir.value.set(place.haze * 1.55 * (light === 'morning' ? 1.35 : evening ? 1.25 : 1), d_base(this.T, place), place.hazeH, 2.5); G.uHazeC.value.set(...(evening ? [1.12, 0.98, 0.84] : [1, 1, 1.02])); G.uCloudS.value.set(1 / 5200, 0.66 - place.cov * 0.16, place.seed, place.seed * 0.7);
+    await step('Casting the mountain shadows', 0.5); await this.tg.precompute(breathe);
+    await step('Painting the sky', 0.6); await this.sky.bake({ alt: this.T.meta.ex[1] * 0.75, turb: place.turb * (evening ? 1.9 : 1), cov: place.cov, base: place.base, thick: place.thick, seed: place.seed, cirrus: place.cirrus }, f => { say('Painting the sky', 0.6 + f * 0.14); return breathe(); });
+    if (this.fresh) {
+      await step('Growing the forest', 0.75); this.forest = new Forest(this.r, this.lib, this.q); await this.forest.plant(this.T, place, this.pd.mask, f => { say('Growing the forest', 0.75 + f * 0.15); return breathe(); }); this.scene.add(this.forest.group); this.casters.add(this.forest.shaMesh); this.tg.uniforms.uTreeR.value = this.q.far;
+      await step('Building the village', 0.92); this.props = new Props(this, place, this.pd); this.scene.add(this.props.group); this.casters.add(this.props.cast); this.cover = new Cover(this, place); this.scene.add(this.cover.group);
+    } else this.props.relight?.(light);
+    this.shC = [null, null]; this.shSet = null; this.post.first = true; await step('Checking the wind', 0.98);
+  }
+  unload() { if (!this.pd) return; this.scene.remove(this.tg.mesh, this.forest.group, this.props.group, this.cover.group); this.casters.remove(this.forest.shaMesh, this.props.cast); this.tg.dispose(); this.forest.dispose(); this.props.dispose(); this.cover.dispose(); this.pd.maskTex.dispose(); this.pd.roadTex.dispose(); this.pd = null; }
+  // stand somewhere else on the same mountain
+  launch(i) { const m = this.T.meta, l = m.launches[i] || m.launches[0]; Object.assign(m, pick(l)); this.T.setExit(); this.tg.uniforms.uLZ.value.set(m.ex[0], m.ex[2], m.lz[0], m.lz[2]); G.uAir.value.y = d_base(this.T); this.props.setLaunch(); this.shC = [null, null]; this.shSet = null; this.post.first = true; }
+  resize(w, h) { this.vw = w; this.vh = h; }
+  shadows(ex, ey, ez, fx, fz) {
+    const S = G.uSun.value, y = this.T.h(ex, ez); G.uShOn.value = ey - y < 900 ? 1 : 0; if (!G.uShOn.value) return; let did = false;
+    for (let i = 0; i < 2; i++) {
+      const R = this.shR[i], cx = ex + fx * R * 0.55, cz = ez + fz * R * 0.55, c = this.shC[i]; if (c && Math.hypot(c.x - cx, c.z - cz) < R * (i ? 0.16 : 0.10) && Math.abs(c.y - y) < R * 0.5) continue; if (did && c) continue;
+      const cy = Math.min(this.T.h(cx, cz), ey); this.shC[i] = { x: cx, y, z: cz }; if (!this.shSet || Math.hypot(this.shSet.x - cx, this.shSet.z - cz) > 60) { this.shSet = { x: cx, z: cz }; this.forest.shadowSet(cx, cz, 760); }
+      const cam = this.shCam[i]; cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R; cam.position.set(cx + S.x * 3000, cy + S.y * 3000, cz + S.z * 3000); cam.up.set(0, 1, 0); cam.lookAt(cx, cy, cz); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+      const m = (i ? G.uMB : G.uMA).value; m.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); this.r.setRenderTarget(this.sh[i]); this.r.clear(); this.r.render(this.casters, cam); did = true;
+    }
+  }
+  pilotShadow() {
+    const S = G.uSun.value, X = G.uPX.value.set(S.z, 0, -S.x).normalize(), Y = G.uPY.value.crossVectors(S, X); const r = this.r; let any = false; this.ps.texture.generateMipmaps = false; r.setRenderTarget(this.ps); this.ps.scissorTest = false; r.setClearColor(0, 1); r.clear();
+    for (let i = 0; i < 4; i++) { const p = this.pilots[i], c = G.uPP.value[i]; if (!p || !p.group.visible) { c.set(0, -1e6, 0); continue; } c.copy(p.pos); any = true; const cam = this.psCam; const m = this.pm.makeBasis(X, Y, S).setPosition(c.x + S.x * 15, c.y + S.y * 15, c.z + S.z * 15); cam.matrixAutoUpdate = false; cam.matrix.copy(m); cam.matrixWorld.copy(m); cam.matrixWorldInverse.copy(m).invert(); cam.matrixWorldAutoUpdate = false; this.ps.viewport.set((i & 1) * 256, (i >> 1) * 256, 256, 256); r.setRenderTarget(this.ps); r.autoClear = false; p.castShadow(r, cam); r.autoClear = true; }
+    this.ps.texture.generateMipmaps = true; this.ps.viewport.set(0, 0, 512, 512); r.autoClear = false; r.setRenderTarget(this.ps); this.psScene.overrideMaterial = null; r.render(this.psScene, this.psCam); r.autoClear = true; r.setRenderTarget(null);
+  }
+  frame(dt, o = {}) {
+    const r = this.r, cam = this.cam; r.info.reset(); this.time += dt; G.uTime.value = this.time; G.uCloudS.value.z += dt * 0.0009; const px = Math.min(this.vw * this.vh, 8.3e6), w = this.vw * this.scale, h = this.vh * this.scale;
+    if (this.canvas.width !== this.vw || this.canvas.height !== this.vh) r.setSize(this.vw, this.vh, false); this.post.size(w, h, this.q.msaa); cam.aspect = this.vw / this.vh; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const e = cam.matrixWorld.elements; G.uEye.value.set(e[12], e[13], e[14]);
+    this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm); const fl = Math.hypot(e[8], e[10]) + 1e-6; this.shadows(e[12], e[13], e[14], -e[8] / fl, -e[10] / fl); this.pilotShadow();
+    this.tg.update(cam); this.forest.update(this.fr, e[12], e[13], e[14]); this.props.update(dt, cam, o); this.cover.update(cam);
+    r.setRenderTarget(this.post.main); r.setClearColor(0, 1); r.clear(); r.render(this.scene, cam);
+    // is the sun in frame and unblocked?
+    const S = G.uSun.value, v = this._v || (this._v = new THREE.Vector3()), s2 = this._s || (this._s = new THREE.Vector2()); v.set(e[12] + S.x * 1e4, e[13] + S.y * 1e4, e[14] + S.z * 1e4).project(cam); let fl2 = 0; if (v.z < 1 && Math.abs(v.x) < 1.25 && Math.abs(v.y) < 1.25 && this.T.ray(G.uEye.value, S, 5000) >= 5000) fl2 = 1; this.fl = (this.fl || 0) + (fl2 - (this.fl || 0)) * Math.min(1, dt * 7); s2.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
+    this.post.render(cam, dt, { flare: this.fl * 0.55, sun: s2, t: this.time, ...o });
+  }
+}
+function d_base(T, p) { return T.meta.lz[1]; }
