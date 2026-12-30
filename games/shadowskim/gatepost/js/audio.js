@@ -21,8 +21,10 @@ export class Sound{
     // cabin colouring: boom and muffle inside, open outside
     this.cab=ac.createBiquadFilter();this.cab.type='lowpass';this.cab.frequency.value=5200;this.boom=ac.createBiquadFilter();this.boom.type='peaking';this.boom.frequency.value=165;this.boom.gain.value=6;this.boom.Q.value=1.1;this.cab.connect(this.boom);this.boom.connect(M);
     this.eng=[];ANCH.forEach((r,i)=>{for(const l of[1,0]){const d=engineLoop(r,l,97+i*7+l),b=ac.createBuffer(1,d.length,SR);b.copyToChannel(d,0);const s=ac.createBufferSource();s.buffer=b;s.loop=true;const g=ac.createGain();g.gain.value=0;s.connect(g);g.connect(this.cab);s.start(0,Math.random()*.5);this.eng.push({r,l,s,g})}});
-    const nb=this.nb=ac.createBuffer(1,SR*3,SR),d=nb.getChannelData(0);let b=0;for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    const pb=ac.createBuffer(1,SR*3,SR),e=pb.getChannelData(0);for(let i=0;i<e.length;i++){b=b*.985+(Math.random()*2-1)*.12;e[i]=b}
+    const nb=this.nb=ac.createBuffer(2,SR*3,SR);let b=0;for(let k=0;k<2;k++){const d=nb.getChannelData(k);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+    const pb=ac.createBuffer(2,SR*3,SR);for(let k=0;k<2;k++){const e=pb.getChannelData(k);for(let i=0;i<e.length;i++){b=b*.985+(Math.random()*2-1)*.12;e[i]=b}}
+    // the exhaust coming back off walls, rock and trees: two short delays, one for each ear
+    this.eg=ac.createGain();this.eg.gain.value=0;const eh=ac.createBiquadFilter();eh.type='bandpass';eh.frequency.value=900;eh.Q.value=.4;this.boom.connect(eh);eh.connect(this.eg);const mg=ac.createChannelMerger(2);[.043,.061].forEach((s,k)=>{const D=ac.createDelay(.3),g=ac.createGain();D.delayTime.value=s;g.gain.value=.32;this.eg.connect(D);D.connect(g);g.connect(D);D.connect(mg,0,k)});mg.connect(M);
     const loop=(buf,f,type,Q,to=M)=>{const s=ac.createBufferSource();s.buffer=buf;s.loop=true;const q=ac.createBiquadFilter();q.type=type;q.frequency.value=f;q.Q.value=Q;const g=ac.createGain();g.gain.value=0;s.connect(q);q.connect(g);g.connect(to);s.start(0,Math.random()*2);return{s,q,g}};
     this.road=loop(pb,320,'lowpass',.6);this.wind=loop(nb,900,'bandpass',.5);this.sq1=loop(nb,820,'bandpass',14);this.sq2=loop(nb,1240,'bandpass',18);this.dirt=loop(nb,1500,'bandpass',.6);this.scr=loop(nb,2600,'bandpass',1.2);this.rain=loop(nb,3800,'highpass',.4);
     // straight-cut gears
@@ -31,6 +33,7 @@ export class Sound{
   setVol(v){this.vol=v;this.mute(false)}
   burst(f,q,g,t,type='bandpass',at=0){if(!this.ac)return;const a=this.ac,s=a.createBufferSource();s.buffer=this.nb;const b=a.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;const G=a.createGain(),n=a.currentTime+at;G.gain.setValueAtTime(g,n);G.gain.exponentialRampToValueAtTime(.0008,n+t);s.connect(b);b.connect(G);G.connect(this.master);s.start(n,Math.random()*2,t+.05)}
   thud(g){if(!this.ac)return;const a=this.ac,o=a.createOscillator(),G=a.createGain(),n=a.currentTime;o.frequency.setValueAtTime(120,n);o.frequency.exponentialRampToValueAtTime(38,n+.16);G.gain.setValueAtTime(g,n);G.gain.exponentialRampToValueAtTime(.001,n+.26);o.connect(G);G.connect(this.master);o.start();o.stop(n+.3)}
+  whoosh(v){this.burst(520,.5,clamp(v/70,0,.6),.20,'bandpass');this.burst(170,.7,clamp(v/60,0,.6),.16,'lowpass',.03)}
   hit(k,v){window.Rumble&&Rumble.hit(v/9,v/14,80+v*16);const g=clamp(v/9,0,1);this.thud(.9*g);this.burst(700,.7,.7*g,.20);this.burst(2600,1.4,.45*g,.32);if(v>4)this.burst(4600,3,.3*g,.5,'bandpass',.03)}
   beep(f,t,g=.2){if(!this.ac)return;const a=this.ac,o=a.createOscillator(),G=a.createGain(),n=a.currentTime;o.frequency.value=f;G.gain.setValueAtTime(g,n);G.gain.setTargetAtTime(0,n+t,.02);o.connect(G);G.connect(this.master);o.start();o.stop(n+t+.15)}
   update(c,dt,st){if(!this.ac)return;const t=this.ac.currentTime,k=.028,set=(p,v)=>p.setTargetAtTime(v,t,k),inside=st.inside;
@@ -41,7 +44,9 @@ export class Sound{
     set(this.road.g.gain,on?clamp(v/45,0,1)*.55*(inside?1:.55):.02);set(this.road.q.frequency,180+v*13);set(this.wind.g.gain,Math.pow(clamp(v/55,0,1),2)*(inside?.10:.17));
     const wet=st.wet?.15:1;set(this.sq1.g.gain,clamp(slip*.55,0,1)*.62*wet);set(this.sq2.g.gain,clamp(slip*.4-.1,0,1)*.42*wet);set(this.sq1.q.frequency,700+v*5+slip*60);set(this.sq2.q.frequency,1080+v*7);
     set(this.dirt.g.gain,clamp(dirt*.3,0,1)*clamp(v/14,0,1)*.42+(st.wet?clamp(v/50,0,1)*.16:0));set(this.rain.g.gain,st.wet?.035:0);set(this.dirt.q.frequency,st.surf===2?620:st.surf?1150+v*14:1500);if(st.surf===1&&on&&Math.random()<dt*v*.42)this.burst(1900+Math.random()*3800,7,.03+Math.random()*.11*(inside?1:.4),.035);
-    set(this.scr.g.gain,clamp(st.scrape,0,1)*.5);
+    set(this.scr.g.gain,clamp(st.scrape,0,1)*.5);set(this.eg.gain,(st.echo||.1)*(inside?.55:1)*(.5+.5*ld));
+    // springs and bump stops: a knock from each corner that bottoms out
+    for(const w of c.wh){const q=(w.c-w.pc)/Math.max(dt,.004);if(w.on&&q>1.7&&w.c>.11&&(w.kn||0)<=0){w.kn=.16;const g=clamp((q-1.7)*.10+(w.c-.11)*1.6,0,.6);this.burst(150,.9,g*1.2,.09,'lowpass');this.burst(1300,1.6,g*.22,.05)}w.kn=(w.kn||0)-dt}
     const gz=Math.abs(c.wh[2].om+c.wh[3].om)/2;for(const w of this.wh){w.o.frequency.setTargetAtTime(clamp(gz*4.62*23/6.283*.34*w.m,20,6000),t,.02);set(w.g.gain,(inside?.030:.008)*clamp(v/20,0,1)*(.35+.65*ld)/w.m)}
     if(c.shifted){c.shifted=false;this.burst(420,2,.32,.05);this.burst(1700,3,.12,.04,'bandpass',.05)}
     this.popT=(this.popT||0)-dt;if(c.load<.05&&r>4300&&v>8&&this.popT<=0&&Math.random()<dt*7){this.popT=.05;this.burst(260,1.2,.45,.07);this.burst(900,1,.3,.05);st.pop=true}}
