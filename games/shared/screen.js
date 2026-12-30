@@ -201,6 +201,64 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c0d10;color:#eceae4;
     T.next = () => { if (T.stop) { T.one = 1; ask(); } }; T.now0 = now0; return T;
   })();
 
+  /* ---------- no hold-ups when something new comes into view ----------
+     three.js builds the shader of an object, and sends its picture to the graphics chip, in the very frame in which the object first shows. That is the short freeze when you turn round.
+     Here everything that is in the scene is got ready a little at a time, right after a frame is drawn, long before it shows. (three.js from release 152 on) */
+  if (set.early !== false) try {
+    const O = Object.prototype, K = 'isWebGLRenderer', early = time.early = { on: 0, shaders: 0, pictures: 0, ms: 0 }, now0 = time.now0; let mb = PHONE ? 0 : 256;
+    const plain = t => t && t.isTexture && !t.isRenderTargetTexture && !t.isVideoTexture && !t.isCubeTexture && !t.isData3DTexture && !t.isDataArrayTexture && !t.isCompressedTexture && !t.isDepthTexture && !t.isFramebufferTexture && !t.isExternalTexture;
+    const size = t => { const i = t.image; return t.version > 0 && i && i.width > 0 && i.complete !== false ? i.width * i.height * 4 / 1048576 : 0; };
+    const ready = r => {
+      const draw = r.render; if (typeof draw !== 'function' || typeof r.compileAsync !== 'function' || typeof r.compile !== 'function') return; early.on++;
+      const scenes = new WeakMap(); let deep = 0, off = false; const part = { list: [], traverse(f) { for (const o of this.list) f(o); }, traverseVisible() { } };
+      const look = (s, scene) => {
+        const pics = m => { for (const k in m) if (plain(m[k])) s.pics.push(m[k]); if (m.uniforms) for (const k in m.uniforms) { const u = m.uniforms[k]; if (u && plain(u.value)) s.pics.push(u.value); } };
+        const one = (o, m, kind) => { if (!m || m.visible === false) return; let k = s.seen.get(m); if (!k) { s.seen.set(m, k = new Set()); if (mb > 0) pics(m); } if (!k.has(kind)) { k.add(kind); s.todo.push(o); } };
+        scene.traverse(o => {
+          const m = o.material; if (!m || !(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return; const g = o.geometry, a = g && g.attributes || {}, f = g && g.morphAttributes;
+          const kind = (o.isInstancedMesh ? o.instanceColor ? 3 : 1 : 0) | (o.isSkinnedMesh ? 4 : 0) | (o.isBatchedMesh ? 8 : 0) | (o.receiveShadow ? 16 : 0) | (a.color ? a.color.itemSize === 4 ? 96 : 32 : 0) | (a.tangent ? 128 : 0) | (f && (f.position || f.normal || f.color) ? 256 : 0) | (a.normal ? 0 : 512);
+          if (Array.isArray(m)) for (const x of m) one(o, x, kind); else one(o, m, kind);
+        });
+      };
+      // a game that throws a material away and makes the same one again (a shot, a spark, the light of the sky) had its shader built again every time. Here a shader stays once it is built
+      const kept = new WeakSet(); let had = 0, held = 0;
+      const keep = () => { const L = r.info && r.info.programs; if (!L || L.length === had) return; had = L.length; for (const p of L) if (held < 400 && !kept.has(p)) { kept.add(p); if (typeof p.usedTimes === 'number' && /^[a-z]/i.test(String(p.cacheKey))) { p.usedTimes++; held++; } } early.kept = held; };
+      const step = (scene, camera) => {
+        const t0 = now0(); let s = scenes.get(scene); if (!s) scenes.set(scene, s = { seen: new WeakMap(), todo: [], pics: [], at: 0, n: 0, from: t0 });
+        if (t0 >= s.at && !s.todo.length) { look(s, scene); s.at = t0 + (s.n++ < 6 ? 250 : 900); }
+        if (!s.todo.length && !s.pics.length) return; const room = t0 - s.from < 6000 ? 8 : 3;
+        while (s.todo.length && now0() - t0 < room) { part.list = s.todo.splice(0, 2).filter(o => o.parent && o.material); if (part.list.length) { r.compile(part, camera, scene); early.shaders += part.list.length; } } part.list = [];
+        if (!s.todo.length && s.pics.length && now0() - t0 < room) { let sent = 0; const later = []; while (s.pics.length && sent < 12 && now0() - t0 < room) { const p = s.pics.shift(), n = size(p); if (!n) { if (later.length < 400) later.push(p); continue; } if (n > mb) continue; mb -= n * 1.33; sent += n; r.initTexture(p); early.pictures++; } if (later.length) { s.wait = (s.wait || []).concat(later).slice(0, 400); } }
+        if (s.wait && s.n < 90 && t0 >= (s.again || 0)) { s.again = t0 + 1500; s.pics.push(...s.wait); s.wait = null; }
+        early.ms += now0() - t0;
+      };
+      r.render = function (scene, camera) {
+        if (deep || off || !scene || !scene.isScene || !camera || !camera.isCamera || scene.overrideMaterial) return draw.apply(this, arguments);
+        deep++; try { draw.apply(this, arguments); } finally { deep--; }
+        try { keep(); step(scene, camera); } catch (e) { off = true; early.off = String(e && e.message || e); }
+      };
+    };
+    Object.defineProperty(O, K, { configurable: true, enumerable: false, get() { return undefined; }, set(v) { Object.defineProperty(this, K, { value: v, writable: true, enumerable: true, configurable: true }); if (v === true) Promise.resolve().then(() => { try { ready(this); } catch (e) { } }); } });
+    wait(() => { try { delete O[K]; } catch (e) { } }, 180000);
+  } catch (e) { }
+
+  /* ---------- a game that writes the same words and numbers on the screen again for every frame makes the browser build them again every time. The same text a second time is left as it is ----------
+     Only after 20 times the same text in a row, and only while nothing has touched it in between: no change inside it, no new listener on a part of it. */
+  if (set.calm !== false && window.MutationObserver) try {
+    const E = Element.prototype, d = Object.getOwnPropertyDescriptor(E, 'innerHTML'), put = d.set, known = new WeakMap(), held = new Set(), calm = time.calm = { kept: 0 };
+    const drop = (el, s) => { s.eye.disconnect(); s.eye = null; s.n = 0; s.hit = false; held.delete(el); };
+    const inside = (el, L) => { for (const m of L) if (m.target !== el || m.type !== 'attributes') return true; return false; };
+    Object.defineProperty(E, 'innerHTML', { ...d, set(v) {
+      if (typeof v !== 'string' || v.length < 12) return put.call(this, v);
+      const s = known.get(this); if (s === undefined) { known.set(this, { v, n: 0, eye: null, hit: false }); return put.call(this, v); }
+      if (s.v !== v) { s.v = v; if (s.eye) drop(this, s); else s.n = 0; return put.call(this, v); }
+      if (s.eye) { if (!s.hit && !inside(this, s.eye.takeRecords())) { calm.kept++; return; } drop(this, s); return put.call(this, v); }
+      put.call(this, v); if (++s.n < 20 || held.size > 60 || !this.isConnected || this.querySelector('canvas,video,audio,iframe,input,select,textarea,script')) return;
+      s.eye = new MutationObserver(L => { if (inside(this, L)) s.hit = true; }); s.eye.observe(this, { childList: true, subtree: true, characterData: true, attributes: true }); held.add(this);
+    } });
+    const T = EventTarget.prototype, a0 = T.addEventListener; T.addEventListener = function (...a) { if (held.size && this && this.nodeType === 1) for (const h of held) if (h !== this && h.contains(this)) known.get(h).hit = true; return a0.apply(this || window, a); };
+  } catch (e) { }
+
   /* what the menu can listen in on: keys, mouse and pads before the game, sound on its way out, 3D drawing, and the names under which the game keeps its progress */
   const hooks = { input: null, pads: null, audio: null };
   for (const t of ['keydown', 'keyup', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'wheel', 'contextmenu']) addEventListener(t, e => { if (hooks.input) hooks.input(e); }, { capture: true, passive: false });
