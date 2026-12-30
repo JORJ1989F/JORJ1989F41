@@ -132,7 +132,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c0d10;color:#eceae4;
   if (location.search.includes(MARK)) try { history.replaceState(history.state, '', location.pathname + location.search.replace(new RegExp('[?&]' + MARK), '') + location.hash); } catch (e) { }
   const desc = (() => { let o = window, d; while (o && !(d = Object.getOwnPropertyDescriptor(o, 'devicePixelRatio'))) o = Object.getPrototypeOf(o); return d; })(), dpr0 = () => desc && desc.get ? desc.get.call(window) : 1;
   const LINES = { '4k': 2160, '1440': 1440, '1080': 1080, '720': 720 }, MIN = 144;
-  const slow = read('screen:speed'), kids = new Set(); let lvl = set.auto && (slow[ID] ? slow[ID].l : slow['*'] && slow['*'].l) || 1;   // a new game starts at the detail that this computer has been comfortable with in the others
+  const slow = read('screen:speed'), kids = new Set();
+  // the very first game: chips built into the processor start a step lower, and climb when there is room
+  if (set.auto && !slow['*'] && !slow[ID] && !OWN && !BOSS && !PHONE && LINES[set.res]) try {
+    const g = document.createElement('canvas').getContext('webgl', { powerPreference: 'high-performance' }), x = g && g.getExtension('WEBGL_debug_renderer_info'), n = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; const e = g && g.getExtension('WEBGL_lose_context'); if (e) e.loseContext();
+    const l = !g || /SwiftShader|llvmpipe|Basic Render|Software/i.test(n) ? .5 : /Intel.*\b(U?HD Graphics|HD \d)/i.test(n) ? .55 : /Intel(?!.*Arc\(TM\) [AB]\d).*\b(Iris|Graphics)|Radeon\(TM\) (Graphics|Vega)|Vega \d+ |Radeon R[2-7] |Mali|Adreno|GeForce (GT |MX|9\d\dM)/i.test(n) ? .7 : 1;
+    slow['*'] = { l }; write('screen:speed', slow);
+  } catch (e) { }
+  let lvl = set.auto && (slow[ID] ? slow[ID].l : slow['*'] && slow['*'].l) || 1;   // a new game starts at the detail that this computer has been comfortable with in the others
   const inBox = () => SHELL ? SHELL.k() : 1;
   // dots drawn for each CSS pixel: 4K means what a 4K screen would show in the same place
   const full = () => { if (BOSS && BOSS.dens) return BOSS.dens(); const n = LINES[set.res]; if (!n) return dpr0() * inBox(); const a = screen.width || 1920, b = screen.height || 1080; return inBox() * Math.max(n * 16 / 9 / Math.max(a, b), n / Math.min(a, b)); };
@@ -176,7 +183,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c0d10;color:#eceae4;
         const b = q; q = []; if (n > 1 || one) { fixed = Math.max(lastV, from + gap * i / n); fixedAt = now0(); } T.drop = i < n || !!skipping; T.turns++;
         const at = fixed === null ? v : fixed; for (const j of b) if (!j.off) try { j.f(at); } catch (e) { (window.reportError || console.error)(e); }
       }
-      fixed = null; T.drop = false; if (n > 1) { v0 = Math.max(lastV, v); r0 = ts; } if (T.on) T.on(ts); ask();
+      fixed = null; T.drop = false; if (n > 1) { v0 = Math.max(lastV, v); r0 = ts; } if (T.on) T.on(ts); if (T.watch) T.watch(ts); ask();
     }
     window.requestAnimationFrame = f => { if (typeof f !== 'function') return raf(f); q.push({ i: ++id, f }); ask(); return id; };
     window.cancelAnimationFrame = i => { for (const j of q) if (j.i === i) j.off = true; q = q.filter(j => !j.off); };
@@ -287,28 +294,30 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c0d10;color:#eceae4;
   function watch() {
     const turn = ++watching; if (BOSS || OWN || !set.auto || !LINES[set.res]) return;
     const DAY = 864e5, mine = slow[ID] || {}; if (mine.no && Date.now() - (mine.t || 0) < 3 * DAY) { if (mine.e) ease(true); return; }
-    let gaps = [], last = 0, rest = performance.now() + 5000, size = 0, tries = 0, bad = 0, good = 0, climbed = !!slow[ID] || lvl === 1, trial = mine.from ? { l: 1, mean: mine.from, share: 0 } : null;
+    let gaps = [], last = 0, rest = performance.now() + 5000, size = 0, tries = 0, bad = 0, good = 0, climbed = !!(slow[ID] && slow[ID].c) || lvl === 1, trial = mine.from ? { l: 1, mean: mine.from, share: 0 } : null;
     if (mine.e) ease(true);
     const keep = (l, more) => { slow[ID] = Object.assign({ l: +l.toFixed(2), t: Date.now() }, eased ? { e: 1 } : {}, more || {}); if (!more) { const all = slow['*'] ? slow['*'].l : 1; slow['*'] = { l: +(all * .6 + l * .4).toFixed(2) }; } write('screen:speed', slow); };   // from: still to be proved. no: less detail did not help. *: what this computer manages
     const go = (l, why) => { lvl = l; bad = good = 0; nudge(); gaps = []; rest = now0() + (why || 1700); size = biggest(); }, now0 = time.now0;
-    const tick = ts => {
-      if (turn !== watching) return; raf(tick);
-      const gap = ts - last; last = ts;
-      if (ts < rest || gap > 400 || gap <= 0 || document.hidden || set.up || window.GameKit && window.GameKit.open || menu && menu.isOpen() || time.s !== 1 || time.stop || !document.hasFocus()) { if (gap > 400) rest = Math.max(rest, ts + 1200); return; }
+    // rides along with the game's own frames, and asks the slow questions only now and then
+    let nth = 0; const tick = ts => {
+      if (turn !== watching) { time.watch = null; return; }
+      const gap = ts - last; last = ts; if (ts < rest) return;
+      if (gap > 400 || gap <= 0 || time.s !== 1 || time.stop) { if (gap > 400) { rest = Math.max(rest, ts + 1200); gaps = []; } return; }
+      if (!(++nth & 15) && (document.hidden || set.up || window.GameKit && window.GameKit.open || menu && menu.isOpen() || !document.hasFocus())) { gaps = []; rest = ts + 500; return; }
       gaps.push(gap); if (gaps.length < 45) return; let sum = 0; for (const g of gaps) sum += g; if (gaps.length < 120 && sum < 2000 && sum / gaps.length < 34) return;
       const n = gaps.length, mean = sum / n, cap = +set.fps || window.GameKit && window.GameKit.settings.fps || 0, goal = 1000 / (cap ? Math.min(set.goal || 57, cap * .95) : set.goal || 57); let late = 0; for (const g of gaps) if (g > goal * 1.45) late++; const share = late / n, mid = middle(gaps); gaps = [];
       if (trial) {                                                                              // was the last step worth it?
-        const b = trial; trial = null; if (b.up) { if (share > .06) { keep(b.l); go(b.l); } else keep(lvl); return; }
+        const b = trial; trial = null; if (b.up) { if (share > .06) { keep(b.l); slow[ID].c = 1; go(b.l); } else { climbed = lvl === 1; keep(lvl); if (climbed) slow[ID].c = 1; } write('screen:speed', slow); return; }
         if (share < b.share * .7 || mean < b.mean * .92) keep(lvl); else { ease(false); keep(b.l, tries > 1 ? { no: 1 } : {}); go(b.l); if (tries > 1) watching++; return; }
       }
       if (share > .1 || mid > goal * 1.2) { good = 0; bad += mid > goal * 1.7 ? 2 : 1; } else { bad = 0; if (share < .01) good++; }
       const low = (set.floor || 50) / 100;
       if (bad >= 2 && lvl > low && tries < 5) { tries++; trial = { l: lvl, mean, share }; const to = Math.max(low, Math.min(lvl * .86, lvl * Math.sqrt(goal * .92 / Math.max(goal, mid)))); ease(true); keep(lvl, { l: +to.toFixed(2), from: Math.round(mean) }); go(to);
         wait(() => { if (turn === watching && size && size === biggest() && !eased) watching++; }, 1600); return; }                                                                                 // this game sets its size once, when it starts: next time, then
-      if (good >= 8 && !climbed && lvl < 1) { climbed = true; trial = { up: 1, l: lvl, mean, share }; go(Math.min(1, lvl * 1.35)); }                  // room to spare: try a sharper picture once
+      if (good >= 8 && !climbed && !tries && lvl < 1) { climbed = true; trial = { up: 1, l: lvl, mean, share }; go(Math.min(1, lvl * 1.35)); }                  // room to spare: try a sharper picture once
       else if (good === 8 && !slow[ID]) keep(lvl);
     };
-    raf(tick);
+    time.watch = tick;
   }
   watch();
 })();
