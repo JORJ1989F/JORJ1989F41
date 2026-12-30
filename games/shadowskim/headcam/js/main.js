@@ -1,5 +1,5 @@
 // Menu, HUD, settings and the main loop. Produced by Jack Orville Rose Jr
-import { THREE, V, U, R, Q, I, T, A, initRenderer, resize, draw, initInput, pollInput, endInput, texReady, tex, pbr, clamp, damp } from './core.js';
+import { THREE, V, U, R, Q, I, T, A, initRenderer, resize, draw, initInput, pollInput, endInput, texReady, tex, pbr, clamp, damp, ss } from './core.js';
 import { S, clearTerr, TERR } from './world.js';
 import { SIMS, CATS } from './sims/index.js';
 import { loadPeople } from './people.js';
@@ -74,7 +74,21 @@ function wide(dt) {
   const f = _w.set(0, 0, -1).applyQuaternion(c.quaternion), D = vd * (G.def.wide ?? 1.15), tx = c.position.x + f.x * vd, ty = c.position.y + f.y * vd, tz = c.position.z + f.z * vd; if (D <= 0) return; const h = Math.hypot(f.x, f.z) || 1;
   c.position.x -= f.x * D; c.position.y += vd * .42 - f.y * D * .55; c.position.z -= f.z * D; if (TERR?.h) c.position.y = Math.max(c.position.y, TERR.h(c.position.x, c.position.z) + 1.2); if (U.uCaus.value > 0) c.position.y = Math.min(c.position.y, U.uWaterY.value - .5); const up = c.up.set(0, 1, 0); c.rotation.order = 'YXZ'; c.lookAt(tx, ty + vd * .05, tz); c.fov = Math.min(70, c.fov); c.updateProjectionMatrix(); R.nearBlur = Math.min(R.nearBlur, 1); c.updateMatrixWorld();
 }
-export function tick(dt) { pollInput(dt); if (I.ppause) pause(G.state === 'run'); if (G.state === 'run') { U.uTime.value += dt; G.t += dt; if (I.pcam) nextView(); if (I.pres) { retry(); return; } G.sim.update(dt); wide(dt); } else if (G.state === 'end') { U.uTime.value += dt; G.sim?.update(dt); wide(dt); } R.flashA = damp(R.flashA, 0, 3, dt); endInput(); }
+// A camera with weight. The simulator says where the camera should be; this adds what a head, a drone or a camera car would do on the way: it lags, leans, breathes and widens with speed.
+// The simulator's own camera is put back before it runs again, so nothing here can build up.
+const base = { on: 0, p: V(), q: new THREE.Quaternion(), f: 60, l: V(), v: V(), a: V(), s: 0, r: 0, o: V(), k: 0 }, _a1 = V(), _a2 = V(), _q1 = new THREE.Quaternion();
+const wob = (t, s) => Math.sin(t * 1.13 + s) * .5 + Math.sin(t * 2.37 + s * 1.7) * .3 + Math.sin(t * 4.91 + s * 2.3) * .2;
+function before() { if (!base.on) return; const c = R.cam; c.position.copy(base.p); c.quaternion.copy(base.q); c.fov = base.f; base.on = 0; }
+function after(dt) {
+  const c = R.cam, b = base; b.p.copy(c.position); b.q.copy(c.quaternion); b.f = c.fov; b.on = 1; wide(dt);
+  const h = Math.max(dt, .004); _a1.subVectors(b.p, b.l).divideScalar(h); b.l.copy(b.p); if (R.cut || G.t < .2 || _a1.length() > 420) { b.v.copy(_a1.length() > 420 ? _a2.set(0, 0, 0) : _a1); b.a.set(0, 0, 0); b.o.set(0, 0, 0); b.r = 0; b.k = 0; }
+  _a2.subVectors(_a1, b.v).divideScalar(h).clampLength(0, 40); b.v.lerp(_a1, 1 - Math.exp(-dt * 10)); b.a.lerp(_a2, 1 - Math.exp(-dt * 6)); b.s = b.v.length();
+  const m = G.def?.cam ?? 1, out = G.view > 0, K = (G.shake ?? 1) * m, L = _a1.copy(b.a).applyQuaternion(_q1.copy(b.q).invert()), e = 1 - Math.exp(-dt * 5); if (K <= 0) return;
+  const w = out ? 1 : .22; b.o.x += (clamp(-L.x * .012, -.35, .35) * w - b.o.x) * e; b.o.y += (clamp(-L.y * .008, -.25, .25) * w - b.o.y) * e; b.o.z += (clamp(L.z * -.022, -.5, .8) * (out ? 1 : 0) - b.o.z) * e; b.r += (clamp(-L.x * .0045, -.07, .07) * (out ? 1 : .35) - b.r) * e;
+  const t = U.uTime.value, sp = ss(4, 70, b.s), n = (out ? .0022 : .0010) + sp * (out ? .0042 : .0016), f = 1 + sp * 2.2; c.position.add(_a2.copy(b.o).multiplyScalar(K).applyQuaternion(c.quaternion));
+  c.rotateX(wob(t * f, 1) * n * K); c.rotateY(wob(t * f, 5) * n * K); c.rotateZ((b.r + wob(t * f * .7, 9) * n * .8) * K); if (out) c.fov += 7 * ss(8, 75, b.s) * K; if (out && TERR?.h && U.uCaus.value <= 0) c.position.y = Math.max(c.position.y, Math.min(b.p.y, TERR.h(c.position.x, c.position.z) + .5)); c.updateProjectionMatrix(); c.updateMatrixWorld();
+}
+export function tick(dt) { pollInput(dt); if (I.ppause) pause(G.state === 'run'); if (G.state === 'run') { U.uTime.value += dt; G.t += dt; if (I.pcam) nextView(); if (I.pres) { retry(); return; } before(); G.sim.update(dt); after(dt); } else if (G.state === 'end') { U.uTime.value += dt; before(); G.sim?.update(dt); after(dt); } R.flashA = damp(R.flashA, 0, 3, dt); endInput(); }
 // Too slow: soften the picture first, then lower the output size, then use less detail from the next start. Remembered until the settings are changed.
 function slower() { if (Q.dyn > .5) { Q.dyn = Math.max(.5, Q.dyn * (fps < 24 ? .7 : .87)); return; } const n = [1440, 1080, 720].find(h => h < R.H - 2); if (n) { auto.cap = Q.cap = n; Q.dyn = n > 720 ? .7 : .8; } else auto.lv = 1; store.set('auto', auto); }
 function frame(ms) { if (!loop.on) return; requestAnimationFrame(frame); const dt = clamp((ms - lt) / 1000, .001, .05); const raw = ms - lt; lt = ms; R.shut = damp(R.shut ?? 1, Math.min(1, 18 / Math.max(raw, 1)), 8, dt); if (!G.sim || G.state === 'menu' || G.state === 'load') return; if (G.state === 'run') { acc += raw; fr++; if (fr >= 40 || acc > 1200) { fps = 1000 * fr / acc; acc = fr = 0; if (fps < 40) { if (++low > 1 || fps < 24) { low = 0; slower(); } } else { low = 0; if (fps > 57 && Q.dyn < 1) Q.dyn = Math.min(1, Q.dyn * 1.06); } } } resize(); tick(dt); if (!G.sim || !R.scene) return; lights(); draw(); if (G.state !== 'ready') hud(); $('#fps').textContent = `${R.W} × ${R.H}, ${Math.round(fps)} fps`; }
