@@ -47,6 +47,14 @@ export class Sound{
     this.popT=(this.popT||0)-dt;if(c.load<.05&&r>4300&&v>8&&this.popT<=0&&Math.random()<dt*7){this.popT=.05;this.burst(260,1.2,.45,.07);this.burst(900,1,.3,.05);st.pop=true}}
   // ---- co-driver
   pick(){const v=window.speechSynthesis?.getVoices?.()||[];const s=x=>(/Moira|Daniel|Oliver|Arthur|Ryan|Thomas|George|UK English Male/i.test(x.name)?5:0)+(/en[-_]IE/i.test(x.lang)?4:/en[-_]GB/i.test(x.lang)?3:/^en/i.test(x.lang)?1:-9);return v.slice().sort((a,b)=>s(b)-s(a))[0]}
-  say(t,o={}){if(!this.voice||!window.speechSynthesis)return;try{const S=speechSynthesis;if(o.cut)S.cancel();const u=new SpeechSynthesisUtterance(t);this.vc=this.vc||this.pick();if(this.vc){u.voice=this.vc;u.lang=this.vc.lang}u.rate=o.rate||1.28;u.pitch=o.pitch||.95;u.volume=clamp(this.vol*1.25,0,1);S.speak(u)}catch(e){}}
-  hush(){try{speechSynthesis?.cancel()}catch(e){}}
+  // the television censor: a steady high tone, dead on and dead off, laid over the word
+  bleep(t){if(!this.ac)return;const a=this.ac,n=a.currentTime+.01,G=this.bl=a.createGain();G.gain.setValueAtTime(0,n);G.gain.linearRampToValueAtTime(.30,n+.006);G.gain.setValueAtTime(.30,n+t-.008);G.gain.linearRampToValueAtTime(0,n+t);for(const[f,g]of[[1040,1],[2080,.10]]){const o=a.createOscillator(),k=a.createGain();o.frequency.value=f;k.gain.value=g;o.connect(k);k.connect(G);o.start(n);o.stop(n+t+.03)}G.connect(this.master)}
+  // he swears, and the tone covers it. parts: words to say, and numbers for how long the tone lasts
+  curse(parts,o={}){if(!this.voice||this.cu&&!o.cut)return false;this.stopCurse();if(o.cut||window.speechSynthesis?.speaking)try{speechSynthesis.cancel()}catch(e){}const id=this.cu={},P=parts.slice(),next=()=>{if(this.cu!==id)return;const p=P.shift();if(p===undefined){this.cu=null;const w=this.after;this.after=null;if(w)this.say(...w);return}
+      if(typeof p==='number'){this.bleep(p);id.t=setTimeout(next,p*1000+30);return}
+      let done=0;const go=()=>{if(!done++){clearTimeout(id.t);next()}};const u=this.utter(p,{rate:o.rate||1.18,pitch:o.pitch||1.22,loud:1});if(!u){go();return}u.onend=u.onerror=go;id.t=setTimeout(go,420+p.length*85)};next();return true}
+  stopCurse(){if(!this.cu)return;clearTimeout(this.cu.t);this.cu=null;this.after=null;try{this.bl?.disconnect()}catch(e){}}
+  utter(t,o){if(!window.speechSynthesis)return null;try{const u=new SpeechSynthesisUtterance(t);this.vc=this.vc||this.pick();if(this.vc){u.voice=this.vc;u.lang=this.vc.lang}u.rate=o.rate;u.pitch=o.pitch;u.volume=clamp(this.vol*(o.loud?1.6:1.25),0,1);speechSynthesis.speak(u);return u}catch(e){return null}}
+  say(t,o={}){if(this.cu){if(!o.cut){this.after=[t,o];return}this.stopCurse()}if(!this.voice||!window.speechSynthesis)return;try{const S=speechSynthesis;if(o.cut)S.cancel();const u=new SpeechSynthesisUtterance(t);this.vc=this.vc||this.pick();if(this.vc){u.voice=this.vc;u.lang=this.vc.lang}u.rate=o.rate||1.28;u.pitch=o.pitch||.95;u.volume=clamp(this.vol*1.25,0,1);S.speak(u)}catch(e){}}
+  hush(){this.stopCurse();try{speechSynthesis?.cancel()}catch(e){}}
 }
