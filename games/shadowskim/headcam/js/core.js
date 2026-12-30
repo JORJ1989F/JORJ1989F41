@@ -37,7 +37,7 @@ vec3 fogIt(vec3 c, vec3 wp){
   f*= abs(q)>1e-6 ? (1.-exp(-clamp(L*q,-20.,60.)))/q : L;
   vec3 T=exp(-min(f,60.)*uFogExt);
   vec3 fc = uFogFlat.a>.5 ? uFogFlat.rgb*(1.+.9*max(d.y,-.6)) : textureLod(uSky,vec3(d.x,max(d.y,.0)+.035,d.z),4.5).rgb*uFogMul;
-  float sg=max(dot(d,uSun),0.); fc+= uFogFlat.a>.5?vec3(0.):uSunCol*(.012*pow(sg,6.)+.03*pow(sg,40.))*uFog.w;
+  float sg=max(dot(d,uSun),0.); fc+= uFogFlat.a>.5?vec3(0.):uSunCol*(.010*pow(sg,3.)+.020*pow(sg,10.)+.035*pow(sg,60.))*uFog.w;
   return c*T+fc*(1.-T);
 }
 float cloudSh(vec3 wp){ if(uCloudSh.x<=0.) return 1.; vec2 p=wp.xz+uSun.xz/max(uSun.y,.15)*(1500.-wp.y); p=p*uCloudSh.y+uTime*.0015;
@@ -145,7 +145,7 @@ export function heightMap(name) { // 16-bit heights + flow mask
 /* ---------- renderer ---------- */
 export const Q = { res: 'auto', level: 1, dyn: 1, fish: 1, blur: 1 }; // level 1 performance, 2 high, 3 ultra
 export const R = { r: null, scene: null, cam: null, W: 0, H: 0, expo: 1, sat: 1.04, con: 1.05, ae: 1, tint: V(1, 1, 1), drops: 0, wet: 0, bloom: .05, shafts: .5, fish: .72, blur: .30, grain: 1, vig: .20, nearBlur: 1.7, heat: 0, under: 0, flash: V(), flashA: 0, sunVis: 1 };
-let rtMain, rtB = [], rtS, rtH = [], rtA = [], rtE, ei = 0, mExp, hi = 0, frm = 0, still = 0, quad, qcam, mDown, mUp, mFinal, mShaft, mAO, mAB, mTAA, prevVP = new THREE.Matrix4(), canvas;
+let rtMain, rtB = [], rtS, rtH = [], rtA = [], rtE, ei = 0, mExp, hi = 0, frm = 0, still = 0, quad, qcam, mDown, mUp, mFinal, mShaft, mSun, rtF, fi2 = 0, mAO, mAB, mTAA, prevVP = new THREE.Matrix4(), canvas;
 const FS = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const fsm = (f, u) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: FS, fragmentShader: f, depthTest: false, depthWrite: false });
 export function initRenderer(cv) {
@@ -160,6 +160,8 @@ export function initRenderer(cv) {
   mShaft = fsm(`varying vec2 vUv;uniform sampler2D t,d;uniform vec2 s;void main(){vec2 uv=vUv,st=(s-uv)/28.*.92;vec3 a=vec3(0.);float w=1.;uv+=st*fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5);for(int i=0;i<28;i++){vec2 q=clamp(uv,.002,.998);float k=step(.99999,texture2D(d,q).r);a+=min(texture2D(t,q).rgb,vec3(14.))*k*w*smoothstep(.75,.0,length(q-s));w*=.965;uv+=st;}gl_FragColor=vec4(a/28.,1.);}`, { t: { value: null }, d: { value: null }, s: { value: new THREE.Vector2() } });
   /* eye adaptation: a slow log-average of the frame, like the camera's own auto exposure */
   mExp = fsm(`uniform sampler2D t,p;uniform float k;void main(){float s=0.,w=0.;for(int y=0;y<7;y++)for(int x=0;x<9;x++){vec2 u=(vec2(x,y)+.5)/vec2(9.,7.);vec3 c=min(texture2D(t,u).rgb,vec3(3.));float q=1.-.6*length(u-vec2(.5,.45));float l=dot(c,vec3(.2126,.7152,.0722));s+=log(max(isnan(l)?.01:l,.003))*q;w+=q;}float v=exp(s/w),o=texture2D(p,vec2(.5)).r;gl_FragColor=vec4(mix(isnan(o)?v:o,v,k),0.,0.,1.);}`, { t: { value: null }, p: { value: null }, k: { value: 1 } });
+  mSun = fsm(`uniform sampler2D d,p;uniform vec2 s;uniform float k,a;void main(){float v=0.;for(int i=0;i<16;i++){float r=sqrt((float(i)+.5)/16.)*.022,t=float(i)*2.4;vec2 u=s+vec2(cos(t)/a,sin(t))*r;v+=(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.)?step(.99999,texture2D(d,u).r):.5*step(-.2,u.x)*step(u.x,1.2)*step(-.2,u.y)*step(u.y,1.2);}float o=texture2D(p,vec2(.5)).r;gl_FragColor=vec4(mix(o,v/16.,k),0.,0.,1.);}`, { d: { value: null }, p: { value: null }, s: { value: new THREE.Vector2() }, k: { value: 1 }, a: { value: 1.6 } });
+  rtF = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }));
   rtE = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }));
   /* ambient occlusion and short contact shadows from the depth buffer */
   mAO = fsm(`varying vec2 vUv;uniform sampler2D d;uniform mat4 P,iP;uniform vec2 px;uniform float near,far,frm;uniform vec3 sunV;uniform vec4 fogq;
@@ -190,7 +192,7 @@ export function initRenderer(cv) {
     vec2 vel=(pu-vUv)*ores;float sp=length(vel);vec3 e=min(sd*mix(1.6,1.0,clamp(sp*.05,0.,1.))+.004,max(mxx-m1,m1-mn)+.004);vec3 Hc=clipb(H,m1,e);float dv=clamp(length(H-Hc)/(length(e)+.02),0.,1.);
     float a=mix(.075,.16,clamp(sp*.03,0.,1.))*mix(1.,1.6,dv);a=clamp(a*mix(1.,bw*1.5,step(1.01,K)),.012,1.);if(pu.x<0.||pu.x>1.||pu.y<0.||pu.y>1.||reset>.5)a=1.;
     vec3 o=mix(Hc,cur,a);gl_FragColor=vec4(itm(max(iy(o),0.)),1.);}`, { t: { value: null }, d: { value: null }, ao: { value: null }, h: { value: null }, iVP: { value: new THREE.Matrix4() }, pVP: { value: prevVP }, ires: { value: new THREE.Vector2() }, ores: { value: new THREE.Vector2() }, jit: { value: new THREE.Vector2() }, near: { value: .1 }, far: { value: 1e4 }, reset: { value: 1 }, nearB: { value: 1.7 }, aoK: { value: 1 }, csK: { value: .4 }, aoT: { value: V(.03, .025, .02) } });
-  mFinal = fsm(`varying vec2 vUv;uniform sampler2D t,b,d,sh;uniform mat4 iVP,pVP;uniform vec2 res;uniform sampler2D ex;uniform float ae;uniform float expo,sat,con,bloom,shafts,fish,blur,grain,vig,time,drops,wet,heat,under,near,far,nearBlur,flashA;uniform vec3 tint,flash;uniform float th;
+  mFinal = fsm(`varying vec2 vUv;uniform sampler2D t,b,d,sh,fl;uniform mat4 iVP,pVP;uniform vec2 res;uniform sampler2D ex;uniform float ae;uniform float expo,sat,con,bloom,shafts,fish,blur,grain,vig,time,drops,wet,heat,under,near,far,nearBlur,flashA;uniform vec3 tint,flash,sunC;uniform float th,flare;uniform vec2 sunP;
    float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);} vec2 h2(vec2 p){float n=h1(p);return vec2(n,h1(p+n+3.1));}
    vec2 lens(vec2 u){vec2 p=(u-.5)*2.;float a=res.x/res.y;p.x*=a;float m=length(vec2(a,1.));float r=length(p)/m;float q=th*fish;float s=q>.01?tan(r*q)/tan(q)/max(r,1e-4):1.;p*=s;p.x/=a;return p*.5+.5;}
    vec3 dropN(vec2 uv,float sc,float am,float ti){vec2 p=uv*vec2(res.x/res.y,1.)*sc;vec2 id=floor(p);vec2 h=h2(id+floor(ti+h1(id)*7.)*13.);float life=fract(ti+h1(id)*7.);vec2 c=.5+(h-.5)*.6;vec2 g=fract(p)-c;g.y-=0.;g.y*=1.+.3*h.x;g+=.012*sin(g.yx*14.+h*20.);float r=.04+.17*h.x*h.y;float on=step(1.-am,h1(id+7.7+floor(ti+h1(id)*7.)));float m=smoothstep(r,r*.45,length(g))*on*smoothstep(1.,.55,life)*smoothstep(0.,.03,life);return vec3(g/r*length(g)/r*m,m);}
@@ -211,12 +213,18 @@ export function initRenderer(cv) {
     else{float w=0.;for(int i=0;i<10;i++){vec2 q=uv+vel*((float(i)+j+.5)/10.-.5);float ld=texture2D(d,q).r;float ll=2.*near*far/(far+near-(ld*2.-1.)*(far-near));float k=ll<nearBlur&&lin>nearBlur*1.3?.0:1.;c+=min(texture2D(t,q+cd*(float(i)/5.-1.)).rgb,vec3(80.))*k;w+=k;}c/=max(w,1.);}
     if(isnan(c.r+c.g+c.b)||isinf(c.r+c.g+c.b))c=texture2D(b,uv).rgb; c=mix(c,texture2D(b,uv).rgb*.75+c*.25,dm*.16);
     c+=texture2D(b,uv).rgb*bloom+texture2D(sh,uv).rgb*shafts;
-    float lm=texture2D(ex,vec2(.5)).r;float ak=clamp(pow(.34/max(lm*expo,.004),.62),.62,2.3);c*=expo*mix(1.,ak,ae)*tint; vec2 vv=(vUv-.5)*vec2(1.,.85); c*=1.-vig*smoothstep(.12,.85,dot(vv,vv)*2.2);
+    float lm=texture2D(ex,vec2(.5)).r;float ak=clamp(pow(.40/max(lm*expo,.004),.66),.62,2.6);c*=expo*mix(1.,ak,ae)*tint; vec2 vv=(vUv-.5)*vec2(1.,.85); c*=1.-vig*smoothstep(.12,.85,dot(vv,vv)*2.2);
     c=mix(c,flash,flashA);
-    c=aces(c*.62);{float l0=dot(c,vec3(.2126,.7152,.0722));c*=mix(1.,pow(max(l0,.0008),-.16),.75*(1.-smoothstep(.0,.42,l0)));} float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,sat); c=(c-.42)*con+.42; c=clamp(c,0.,1.);
+    // the sun in the lens: a soft veil, a thin halo and a few ghosts along the line through the middle of the picture
+    float flr=flare*texture2D(fl,vec2(.5)).r;if(flr>.002){vec2 ar=vec2(res.x/res.y,1.),sp=(sunP-.5)*ar,pp=(vUv-.5)*ar;float r=length(pp-sp);vec3 f=vec3(1.,.86,.66)*(.16*exp(-r*2.6)+.10*exp(-r*7.));float hl=abs(r-.40);f+=vec3(.42,.34,.55)*smoothstep(.050,.0,hl)*.030+vec3(.70,.32,.12)*smoothstep(.020,.0,abs(r-.418))*.020;
+      for(int i=0;i<5;i++){float k=float(i),s=-.35-.38*k+.11*k*k*.5;vec2 g=pp-sp*s;float R=.030+.028*mod(k*1.7,2.1);float q=length(g)/R;float disc=smoothstep(1.,.82,q)*(.35+.65*smoothstep(.2,1.,q));f+=mix(vec3(.25,.55,.40),vec3(.60,.34,.62),fract(k*.37))*disc*.022;}
+      float st=pow(max(0.,1.-abs((pp-sp).y)*26.),3.)*exp(-abs((pp-sp).x)*2.3);f+=vec3(.45,.62,1.)*st*.05;
+      // smears and dust on the glass only show against the light
+      float sm=h1(floor(vUv*vec2(1.)*1.))*0.+smoothstep(.55,.95,h1(floor((pp+vec2(3.))*46.)))*smoothstep(.5,.0,length(fract((pp+vec2(3.))*46.)-.5));f*=1.+sm*.55*exp(-r*1.8);c+=f*flr*sunC;}
+    c=aces(c*.62);{float l0=dot(c,vec3(.2126,.7152,.0722));c*=mix(1.,pow(max(l0,.0008),-.16),.75*(1.-smoothstep(.0,.42,l0)));} float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,sat); c=(c-.42)*con+.42; {float w=smoothstep(.15,.85,l);c*=mix(vec3(.985,1.0,1.03),vec3(1.022,1.0,.972),w);c+=vec3(.004,.006,.010)*(1.-smoothstep(.0,.25,l));} c=clamp(c,0.,1.);
     c+= (h1(gl_FragCoord.xy*.731+fract(time*7.13)*91.)-.5)*.013*grain*(1.-l*.6);
     c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); gl_FragColor=vec4(c,1.);
-   }`, { ex: { value: null }, ae: { value: 1 }, t: { value: null }, b: { value: null }, d: { value: null }, sh: { value: null }, iVP: { value: new THREE.Matrix4() }, pVP: { value: prevVP }, res: { value: new THREE.Vector2() }, expo: { value: 1 }, sat: { value: 1 }, con: { value: 1 }, bloom: { value: 0 }, shafts: { value: 0 }, fish: { value: 0 }, blur: { value: 0 }, grain: { value: 1 }, vig: { value: 0 }, time: { value: 0 }, drops: { value: 0 }, wet: { value: 0 }, heat: { value: 0 }, under: { value: 0 }, near: { value: .1 }, far: { value: 1e4 }, nearBlur: { value: 1.7 }, tint: { value: R.tint }, flash: { value: R.flash }, flashA: { value: 0 }, th: { value: 1 } });
+   }`, { fl: { value: null }, ex: { value: null }, ae: { value: 1 }, t: { value: null }, b: { value: null }, d: { value: null }, sh: { value: null }, iVP: { value: new THREE.Matrix4() }, pVP: { value: prevVP }, res: { value: new THREE.Vector2() }, expo: { value: 1 }, sat: { value: 1 }, con: { value: 1 }, bloom: { value: 0 }, shafts: { value: 0 }, fish: { value: 0 }, blur: { value: 0 }, grain: { value: 1 }, vig: { value: 0 }, time: { value: 0 }, drops: { value: 0 }, wet: { value: 0 }, heat: { value: 0 }, under: { value: 0 }, near: { value: .1 }, far: { value: 1e4 }, nearBlur: { value: 1.7 }, tint: { value: R.tint }, flash: { value: R.flash }, flashA: { value: 0 }, th: { value: 1 }, flare: { value: 0 }, sunP: { value: new THREE.Vector2() }, sunC: { value: V(1, 1, 1) } });
   mFinal.toneMapped = false;
 }
 const hal = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
@@ -241,7 +249,8 @@ export function draw(cut) {
   mExp.uniforms.t.value = rtB[4].texture; mExp.uniforms.p.value = rtE[ei].texture; mExp.uniforms.k.value = cutNow ? 1 : .035; ei = 1 - ei; pass(mExp, rtE[ei]);
   sv.copy(U.uSun.value).multiplyScalar(1e4).add(c.position).project(c); let sa = 0; c.getWorldDirection(sv2); if (sv2.dot(U.uSun.value) > 0 && R.shafts > 0) { sa = R.shafts * clamp(1.6 - Math.max(Math.abs(sv.x), Math.abs(sv.y))) * R.sunVis; }
   if (sa > .001) { mShaft.uniforms.t.value = rtB[0].texture; mShaft.uniforms.d.value = rtMain.depthTexture; mShaft.uniforms.s.value.set(sv.x * .5 + .5, sv.y * .5 + .5); pass(mShaft, rtS); }
-  const u = mFinal.uniforms; u.t.value = H1.texture; u.b.value = rtB[0].texture; u.d.value = rtMain.depthTexture; u.sh.value = rtS.texture; u.iVP.value.copy(IVP); u.res.value.set(R.W, R.H); u.time.value = U.uTime.value % 100;
+  { const o = sv2.dot(U.uSun.value) > .1 && R.sunVis > .02 && U.uFogFlat.value.w < .5 ? 1 : 0, m = mSun.uniforms; m.d.value = rtMain.depthTexture; m.p.value = rtF[fi2].texture; m.s.value.set(o ? sv.x * .5 + .5 : -9, sv.y * .5 + .5); m.k.value = cutNow ? 1 : .22; m.a.value = R.W / R.H; fi2 = 1 - fi2; pass(mSun, rtF[fi2]); }
+  const u = mFinal.uniforms; u.t.value = H1.texture; u.fl.value = rtF[fi2].texture; u.sunP.value.set(sv.x * .5 + .5, sv.y * .5 + .5); u.sunC.value.copy(U.uSunCol.value).multiplyScalar(.30); u.flare.value = (R.flare ?? 1) * clamp(R.sunVis) * (sv2.dot(U.uSun.value) > .1 && U.uFogFlat.value.w < .5 ? 1 : 0); u.b.value = rtB[0].texture; u.d.value = rtMain.depthTexture; u.sh.value = rtS.texture; u.iVP.value.copy(IVP); u.res.value.set(R.W, R.H); u.time.value = U.uTime.value % 100;
   u.shafts.value = sa; u.near.value = c.near; u.far.value = c.far; u.blur.value = R.blur * Q.blur * (R.shut ?? 1) * (Q.level > 1 ? 1 : .8); u.fish.value = R.fish * Q.fish; const t = Math.tan(c.fov * rad / 2); u.th.value = Math.atan(t * Math.hypot(1, R.W / R.H)); u.bloom.value = R.bloom;
   u.ex.value = rtE[ei].texture; for (const k of ['ae', 'expo', 'sat', 'con', 'grain', 'vig', 'drops', 'wet', 'heat', 'under', 'nearBlur', 'flashA']) u[k].value = R[k];
   pass(mFinal, null); prevVP.copy(VP);

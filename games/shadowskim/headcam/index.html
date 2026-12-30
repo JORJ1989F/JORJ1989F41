@@ -2,7 +2,7 @@
 <!-- Headcam Simulators. Produced by Jack Orville Rose Jr -->
 <html lang="en">
 <head><script src="../../shared/screen.js" data-game="headcam-simulators"></script>
-<meta charset="utf-8"><script src="../../shared/gamekit.js" data-game="headcam-simulators" data-levels="open" data-look="cap:0.8"></script><script src="../../shared/stamp.js" data-updated="2026-12-30 01:55 ET" defer></script>
+<meta charset="utf-8"><script src="../../shared/gamekit.js" data-game="headcam-simulators" data-levels="open" data-look="cap:0.8"></script><script src="../../shared/stamp.js" data-updated="2026-12-30 03:10 ET" defer></script>
 <script src="../../shared/rumble.js" data-listen="1"></script>
 <script src="../../shared/pop.js"></script><!-- speed-first --><script>/* the browser's own Math.hypot is about five times slower than this */(function(){var S=Math.sqrt,O=Math.hypot;Math.hypot=function(a,b,c){var n=arguments.length;return n===2?S(a*a+b*b):n===3?S(a*a+b*b+c*c):O.apply(Math,arguments)}})()</script><!-- /speed-first -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -92,7 +92,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 #prog{left:0;right:0;top:0;height:4px;background:rgba(255,255,255,.22)}#prog i{display:block;height:100%;background:var(--hot);width:0}
 #msg{left:50%;top:21%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .35s;width:min(92vw,760px)}#msg.on{opacity:1}#msg::before{content:"";position:absolute;z-index:-1;inset:-34px -8%;background:radial-gradient(closest-side,rgba(4,8,10,.42),transparent)}#msg b{display:block;font-size:clamp(26px,4.4vw,46px);font-stretch:118%;font-weight:850;line-height:1.05}#msg span{font-size:17px;font-weight:550}
 #pops{right:26px;top:42%;text-align:right;font-weight:750;font-size:18px}#pops div{animation:pop 1.7s both}#pops .bad{color:#ffb39f}@keyframes pop{0%{opacity:0;transform:translateX(16px)}10%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0}}
-#pbtn{pointer-events:auto;right:18px;top:14px;padding:0 14px;font-weight:650;text-shadow:inherit}#fps{right:92px;top:27px;font-size:13px;opacity:.75}
+#pbtn{pointer-events:auto;right:18px;top:14px;padding:0 14px;font-weight:650;text-shadow:inherit}#vbtn{pointer-events:auto;right:86px;top:14px;padding:0 14px;font-weight:650;text-shadow:inherit}#fps{right:168px;top:27px;font-size:13px;opacity:.75}#vname{right:18px;top:62px;font-weight:650;font-size:16px;opacity:0}#vname.on{animation:vn 1.8s both}@keyframes vn{0%{opacity:0}8%,70%{opacity:1}100%{opacity:0}}
 #cross{left:50%;top:50%;width:26px;height:26px;margin:-13px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 4px rgba(0,0,0,.5),inset 0 0 4px rgba(0,0,0,.4)}#cross.hot{border-color:var(--hot);transform:scale(1.35)}#cross.frame{width:46vw;height:46vh;margin:-23vh -23vw;border-radius:4px;border-width:2px;opacity:.75}#cross.frame.hot{border-color:#fff;opacity:1}
 #mark{left:0;top:0}#mark::before{content:"";position:absolute;left:-9px;top:-9px;width:14px;height:14px;border:2.5px solid #fff;transform:rotate(45deg)}#mark.off::before{background:var(--hot);border-color:var(--hot)}#mark span{position:absolute;left:16px;top:-11px;white-space:nowrap;font-size:14px;font-weight:650}
 #touch{inset:0}#stick{pointer-events:auto;position:absolute;left:20px;bottom:96px;width:138px;height:138px;border-radius:50%;background:rgba(8,13,15,.3);border:1.5px solid rgba(255,255,255,.65);touch-action:none}#stick i{position:absolute;left:43px;top:43px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.75)}
@@ -100,7 +100,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 @media(max-width:640px){#rows{font-size:13px;top:14px;left:14px}#rows span{min-width:70px}#rows i{width:84px}#fps{display:none}#spd{left:16px;bottom:14px}#rt{right:16px;bottom:14px}}
 </style>
 <div id="prog"><i></i></div><div id="rows"></div><div id="spd"><span id="hv"></span><span id="hu"></span></div><div id="rt"><div id="score"></div><div id="clock"></div></div><div id="msg" role="status"><b></b><span></span></div><div id="pops"></div><div id="cross" hidden></div><div id="mark" hidden><span></span></div><div id="fps"></div>
-<div id="touch" hidden><div id="stick"><i></i></div><button id="ta"></button><button id="tb"></button><button id="tc"></button></div><button id="pbtn">Pause</button>
+<div id="touch" hidden><div id="stick"><i></i></div><button id="ta"></button><button id="tb"></button><button id="tc"></button></div><button id="vbtn">View</button><button id="pbtn">Pause</button><div id="vname" aria-live="polite"></div>
 </div>
 
 <style>

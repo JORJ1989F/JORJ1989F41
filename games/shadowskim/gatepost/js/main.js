@@ -173,7 +173,7 @@ export function tick(dt,draw=true){time2+=dt;U.time.value=time2;padPoll();const 
   // shadow box follows the action, snapped to texels
   if(q.sh){const tx=92/q.sh,f=_a.copy(car.p).addScaledVector(_b.set(0,0,-1).applyQuaternion(car.q),20);f.x=Math.round(f.x/tx/8)*tx*8;f.z=Math.round(f.z/tx/8)*tx*8;f.y=Math.round(f.y*2)/2;sun.target.position.copy(f);sun.position.copy(f).addScaledVector(U.sunDir.value,130);sun.target.updateMatrixWorld()}
   if(mode==='run'||mode==='count')hudUpdate();
-  if(draw){R.info.reset();post.render(scene,cam,Mx,{cut,time:time2,mask:c.mask,exp:wx.exp*(c.inside?1.06:1),look:S.look,mb:mode==='pause'?0:clamp((c.inside?.58:.42)*RM*(1/60)/Math.max(dt,1/240),0,1.1),dist:c.inside?.75:.2});cut=false}}
+  if(draw){R.info.reset();post.render(scene,cam,Mx,{cut,time:time2,mask:c.mask,exp:wx.exp*(c.inside?1.06:1),look:S.look,sun:wx.di>1?U.sunDir.value:null,sunC:U.sunCol.value,flare:clamp((wx.di-1)/3,0,1),mb:mode==='pause'?0:clamp((c.inside?.58:.42)*RM*(1/60)/Math.max(dt,1/240),0,1.1),dist:c.inside?.75:.2});cut=false}}
 let ht=0;function hudUpdate(){$('tt').textContent=fmt(Math.max(0,time+pen));$('kmh').textContent=Math.round(Math.abs(car.speed)*3.6);$('gear').textContent=car.gear===-1?'R':car.gear||'N';$('rb').style.transform=`scaleX(${clamp(car.rpm/8000,0,1)})`;$('rb').style.background=car.rpm>7200?'#e8392a':'#f3f1e9';$('pm').style.bottom=clamp((car.i-T.start)/T.length*100,0,100)+'%'}
 let fa=16.7,fN=0,warn=0;function loop(t){requestAnimationFrame(loop);const raw=t-last;last=t;if(raw<=0||raw>1000)return;try{tick(Math.min(raw/1000,.05))}catch(e){console.error(e);throw e}
   if(mode==='wait'||mode==='pause'||document.hidden)return;fa+=(raw-fa)*.05;fN++;if(fN%20===0)$('fps').textContent=S.fps?Math.round(1000/fa)+' fps':'';

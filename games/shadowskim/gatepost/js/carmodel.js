@@ -101,7 +101,7 @@ export function buildCar(M,F){
 function buildCockpit(M,car){
   const G=new THREE.Group(),o={g:G},P=(c,ro,me=0,env=.5,x={})=>new THREE.MeshStandardMaterial({color:c,roughness:ro,metalness:me,envMapIntensity:env,vertexColors:true,...x});
   const cl=(c)=>new THREE.MeshStandardMaterial({color:c,map:M.cloth.map,normalMap:M.cloth.nrm,normalScale:new THREE.Vector2(1.1,1.1),roughness:.95,envMapIntensity:.35,vertexColors:true});
-  const trim=P(0x1d1c1a,.82),trim2=P(0x121110,.94,0,.25),metal=P(0x9a9da0,.35,.8,.8),cage=P(0x1c1e20,.5,.2,.6),white=P(0xd9d7cf,.6),dkm=P(0x2a2c2e,.55,.3,.6);
+  const trim=P(0x37342f,.78,0,.85),trim2=P(0x24221f,.92,0,.6),metal=P(0xa6a9ac,.30,.85,1.0),cage=P(0x2c3034,.42,.25,1.0),white=P(0xd9d7cf,.6),dkm=P(0x2a2c2e,.55,.3,.6);
   const D=new Geo(),H=new Geo(),W=new Geo(),C=new Geo(),MT=new Geo(),K=new Geo();
   // dash: a flat-topped slab, as plain as they came
   D.add(rbox(1.42,.035,.40,.015),T4(0,.905,-.44));D.add(rbox(1.40,.24,.10,.03),T4(0,.775,-.295,1,1,1,-.10));D.add(rbox(1.40,.05,.05,.024),T4(0,.898,-.262));D.add(rbox(.42,.20,.05,.03),T4(-.36,.80,-.232,1,1,1,-.12));D.add(rbox(.44,.17,.03,.012),T4(.0,.775,-.243,1,1,1,-.10),1.15);D.add(rbox(.5,.09,.18,.03),T4(.42,.655,-.32),.8);
