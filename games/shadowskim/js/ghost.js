@@ -1,0 +1,6 @@
+// Your best flight, kept on this device. It flies with you as a see-through pilot.
+let db = null; const open = () => new Promise((ok, no) => { try { const q = indexedDB.open('shadowskim', 1); q.onupgradeneeded = () => q.result.createObjectStore('best'); q.onsuccess = () => ok(q.result); q.onerror = q.onblocked = () => no(q.error); } catch (e) { no(e); } });
+const run = async (mode, f) => { db ||= await open(); return new Promise((ok, no) => { const q = f(db.transaction('best', mode).objectStore('best')); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); };
+const r3 = v => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v && typeof v === 'object' ? Array.isArray(v) ? v.map(r3) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, r3(x)])) : v;
+export const saveGhost = async (key, rec) => { try { const out = []; for (let i = 0; i < rec.length && out.length < 5200; i++) { const a = rec[i], b = rec[i - 1]; if (i % 5 && b && a.phase === b.phase || a.x?.rag) continue; const { x, ...q } = a; out.push(Object.assign(r3(q), { x: { time: r3(x.time), ls: r3(x.ls) } })); } if (out.length > 12) await run('readwrite', s => s.put(out, key)); } catch (e) { } };
+export const loadGhost = async key => { try { return await run('readonly', s => s.get(key)) || null; } catch (e) { return null; } };

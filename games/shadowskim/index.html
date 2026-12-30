@@ -54,6 +54,7 @@ h1::after{content:"Shadowskim";position:absolute;left:0;top:100%;color:#000;opac
 .picks h3{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.picks h3 span{font-weight:400;font-size:15px;color:#c9d0d5}
 .pin{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;padding:0;border:2px solid var(--ink);background:var(--sign);color:var(--ink);font:700 13px/18px "Istok Web",Arial,sans-serif;text-align:center}.pin[aria-pressed=true]{background:var(--blaze);color:#fff;z-index:2;width:30px;height:30px;margin:-15px 0 0 -15px;font-size:16px}.pin:hover{background:#fff;z-index:3}.pin:focus-visible{z-index:3}
 @media(max-width:1000px){.lp{grid-template-columns:minmax(0,1fr)}#relief{position:relative;width:min(340px,100%)}}
+.sieve{position:sticky;top:calc(-1*clamp(14px,1.8vw,24px));z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:10px 0 12px;padding:9px 0;background:rgb(13,16,19)}.sieve label{font-weight:700}.sieve input{flex:1 1 170px;max-width:280px;min-height:38px;padding:4px 10px;background:#fff;color:#111;border:0}.sieve button{min-height:38px;padding:4px 12px;border:0;background:#2b3238;font-weight:700;font-size:15px}.sieve button:hover{background:#3a434a}.sieve button[aria-pressed=true]{background:var(--sign);color:var(--ink)}.sieve button[aria-pressed=true] .md{outline:2px solid var(--ink)}.sieve button[data-f=any]{background:#fff;color:#111}.chips{display:flex;flex-wrap:wrap;gap:4px}.sieve output{font-size:15px;color:#d5dade}
 .row{margin:18px 0 0}.row h3{margin:0 0 7px;font-size:17px}
 input[type=range]{width:min(320px,100%);height:32px;accent-color:var(--sign)}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:8px 22px;margin:0;padding:0;list-style:none}.keys li{display:flex;gap:12px;align-items:center;padding:6px 0;border-top:1px solid #3a4147}.keys i{flex:none;display:flex;gap:3px;min-width:104px;font-style:normal}
@@ -136,7 +137,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 8px;t
 <div class="boxed" id="resBox" hidden><div class="sheet" id="res"></div></div>
 <div id="padbar" hidden></div>
 <div id="load"><h1>Shadowskim</h1><div class="bar" role="progressbar" aria-label="Loading"><i></i></div><p id="ltxt">Loading</p><p style="font-size:13px">Produced by Jack Orville Rose Jr 2026</p></div>
-<div id="stamp">Last updated Dec 30, 2026, 5:52 AM</div>
+<div id="stamp">Last updated Dec 30, 2026, 5:53 AM</div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>
