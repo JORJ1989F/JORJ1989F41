@@ -55,15 +55,17 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c0d10;color:#eceae4;
 #bar div{display:flex;align-items:center;gap:2px}#bar span{margin-right:8px;color:#aeb0b6}
 #bar button{font:600 15px/1 system-ui,"Segoe UI",sans-serif;color:#eceae4;background:none;border:0;border-radius:4px;min-height:36px;padding:0 10px;cursor:pointer}
 #bar button:hover{background:#ffffff1c}#bar button[aria-pressed=true]{background:#eceae4;color:#15161a}#bar .main{background:#f1bf4c;color:#1b1406;padding:0 14px}#bar .main:hover{background:#ffd46d}
+#corner{position:fixed;top:10px;right:10px;display:none;gap:4px;opacity:0;transition:opacity .25s}.whole #corner{display:flex}#corner.on,#corner:focus-within{opacity:1}
+#corner button{font:600 15px/1 system-ui,"Segoe UI",sans-serif;color:#fff;background:#15161ad9;border:1px solid #ffffff3d;border-radius:4px;min-height:38px;padding:0 13px;cursor:pointer}#corner button:hover{background:#2b2d34}
 #tip{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#15161ae6;color:#eceae4;padding:9px 16px;border-radius:4px;pointer-events:none;opacity:0;transition:opacity .35s}#tip.on{opacity:1}
 :focus-visible{outline:3px solid #7fc4ff;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){#tip{transition:none}}
 </style></head><body><div id="mat"></div><div id="edge"></div><iframe id="game" title="The game" allow="autoplay *; fullscreen *; gamepad *; microphone; camera; midi; clipboard-write; clipboard-read; accelerometer; gyroscope; screen-wake-lock; keyboard-map; web-share; xr-spatial-tracking" allowfullscreen></iframe>
-<div id="bar"><button class="main" id="fx">Options</button><div role="group" aria-label="Box size"><span>Box</span>${[33, 44, 50, 60, 75].map(n => `<button data-box="${n}">${n}%</button>`).join('')}<button data-box="100">Fill</button></div><button id="full">Full screen</button></div><div id="tip" role="status"></div></body>`;
-    const $ = i => document.getElementById(i), f = $('game'), body = document.body; let k = 1, tipT = 0;
+<div id="bar"><button class="main" id="fx">Options</button><div role="group" aria-label="Box size"><span>Box</span>${[33, 44, 50, 60, 75].map(n => `<button data-box="${n}">${n}%</button>`).join('')}</div><div><button data-box="100" title="Fills this window">Big picture</button><button id="full" title="Alt+Enter">Full screen</button></div></div><div id="corner"><button id="small">Smaller</button><button id="full2" title="Alt+Enter">Full screen</button></div><div id="tip" role="status"></div></body>`;
+    const $ = i => document.getElementById(i), f = $('game'), body = document.body; let k = 1, tipT = 0, before100 = set.box < 100 ? set.box : 50;
     const kid = () => { try { return f.contentWindow.ScreenKit || null; } catch (e) { return null; } }, focus = () => { try { f.focus(); f.contentWindow.focus(); } catch (e) { } };
     const tip = (t, ms = 4200) => { $('tip').textContent = t; $('tip').classList.add('on'); clearTimeout(tipT); tipT = setTimeout(() => $('tip').classList.remove('on'), ms); };
-    const api = window.__screenShell = { id: ID, doc: document, panel: null, k: () => document.fullscreenElement === f ? 1 : k, focus, tip, fit, size(n) { load(); set.box = n; save(); fit(); if (n >= 100) tip(HOTKEY === 'none' ? 'The pause menu brings the box back' : HOTKEY + ' brings back the box and the options'); const g = kid(); if (g) g.reload(); }, open: () => { const g = kid(); if (g) g.open(); } };
+    const api = window.__screenShell = { id: ID, doc: document, panel: null, k: () => document.fullscreenElement === f ? 1 : k, focus, tip, fit, size(n) { load(); if (set.box < 100) before100 = set.box; set.box = n; save(); fit(); if (n >= 100) { tip('Move the mouse for Smaller and Full screen. Alt+Enter is full screen'); wake(6000); } const g = kid(); if (g) g.reload(); }, full: () => { if (document.fullscreenElement) return document.exitFullscreen(); try { const p = f.contentDocument.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => tip('This browser did not allow full screen here')); } catch (x) { tip('This browser has no full screen'); } focus(); }, wake: ms => wake(ms), open: () => { const g = kid(); if (g) g.open(); } };
     function fit() {
       const W = innerWidth, H = innerHeight, n = set.box, whole = n >= 100 || document.fullscreenElement && document.fullscreenElement !== f || W < 700 || H < 420;
       let w = W, h = H, x = 0, y = 0; k = 1;
@@ -75,7 +77,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c0d10;color:#eceae4;
         x = Math.round(tight ? 20 : /left|tl|bl/.test(P) ? 24 : /right|tr|br/.test(P) ? X - w - 24 : (X - w) / 2); y = Math.round(/^(top|tl|tr)$/.test(P) ? 22 : /^(bottom|bl|br)$/.test(P) ? H - h - 74 : (H - h - 56) / 2); if (set.side === 'left' && side) x += side;
       }
       const lw = Math.round(w / k), lh = Math.round(h / k);
-      body.classList.toggle('boxed', !whole);
+      body.classList.toggle('boxed', !whole); body.classList.toggle('whole', whole && !document.fullscreenElement); $('small').hidden = W < 700 || H < 420;
       f.style.cssText = `left:${x}px;top:${y}px;width:${lw}px;height:${lh}px;transform:${k === 1 ? 'none' : `scale(${w / lw},${h / lh})`}`;
       $('edge').style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`; $('bar').style.cssText = `left:${x - 14}px;width:${w + 28}px;top:${y + h + 18}px`;
       skin(whole); for (const b of body.querySelectorAll('[data-box]')) b.setAttribute('aria-pressed', +b.dataset.box === n);
@@ -90,21 +92,23 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c0d10;color:#eceae4;
       b.style.visibility = set.bar === 'hide' && !api.panel ? 'hidden' : ''; b.style.transition = 'opacity .3s'; b.style.opacity = set.bar === 'auto' && !api.panel && !idle ? 0 : 1;
     };
     const stir = () => { if (set.bar !== 'auto') return; $('bar').style.opacity = 1; clearTimeout(idle); idle = setTimeout(() => { idle = 0; if (set.bar === 'auto' && !api.panel) $('bar').style.opacity = 0; }, 2600); }; addEventListener('mousemove', stir);
+    let cornerT = 0; const wake = (ms = 2600) => { const c = $('corner'); if (!body.classList.contains('whole')) return; c.classList.add('on'); clearTimeout(cornerT); cornerT = setTimeout(() => c.classList.remove('on'), ms); }; addEventListener('mousemove', () => wake());
+    $('corner').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'small') { api.size(before100); focus(); } else api.full(); });
     api.glow = (a, b, c) => { const g = $('lamp'); if (!a) { if (g) g.remove(); return; } const n = g || Object.assign(document.createElement('div'), { id: 'lamp' }); if (!g) { n.style.cssText = 'position:fixed;pointer-events:none;filter:blur(70px) saturate(1.7);opacity:.75;transition:background .25s linear'; $('edge').before(n); } const e = $('edge').getBoundingClientRect(); n.style.left = e.x - 60 + 'px'; n.style.top = e.y - 50 + 'px'; n.style.width = e.width + 120 + 'px'; n.style.height = e.height + 100 + 'px'; n.style.background = `linear-gradient(90deg,${a},${b},${c})`; };
     api.reskin = () => { load(); fit(); };
     addEventListener('resize', fit); document.addEventListener('fullscreenchange', () => { fit(); const g = kid(); if (g) g.nudge(); });
     addEventListener('storage', e => { if (e.key === EVERY) { load(); fit(); } });
     $('mat').addEventListener('pointerdown', e => { e.preventDefault(); const m = set.matclick; if (api.panel || m === 'focus') focus(); else if (m === 'fill') { api.size(100); focus(); } else if (m === 'menu') api.open(); else { const g = kid(); if (g) g.act('pause'); focus(); } });
-    $('bar').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.box) { api.size(+b.dataset.box); focus(); } else if (b.id === 'full') { try { f.contentDocument.documentElement.requestFullscreen().catch(() => { }); } catch (x) { } focus(); } else if (api.panel) kid() && kid().close(); else api.open(); });
+    $('bar').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.box) { api.size(+b.dataset.box); focus(); } else if (b.id === 'full') api.full(); else if (api.panel) kid() && kid().close(); else api.open(); });
     addEventListener('focus', () => { if (document.activeElement === body || document.activeElement === null) focus(); });
-    addEventListener('keydown', e => { if (e.key === HOTKEY) { e.preventDefault(); api.panel ? kid() && kid().close() : api.open(); } });
+    addEventListener('keydown', e => { if (e.altKey && e.key === 'Enter') { e.preventDefault(); if (!e.repeat) api.full(); } else if (e.key === HOTKEY) { e.preventDefault(); api.panel ? kid() && kid().close() : api.open(); } });
     // the library frames the game to hear when the player leaves, so its messages are passed through
     addEventListener('message', e => { if (e.source === f.contentWindow) { if (parent !== window) parent.postMessage(e.data, '*'); else if (e.data && e.data.type === 'library:exit') location.href = home + '../../index.html'; } else if (parent !== window && e.source === parent) f.contentWindow.postMessage(e.data, '*'); });
     api.away = u => { location.href = u; };                                                       // a link out of the game leaves the box as well
     let icon = false;
     f.addEventListener('load', () => { let u; try { u = f.contentWindow.location; if (u.href !== 'about:blank' && !u.pathname.startsWith(home)) return location.replace(u.href); } catch (e) { return; } focus(); });
     setInterval(() => { try { const d = f.contentDocument; if (d.title && document.title !== d.title) document.title = f.title = d.title; if (!icon) { const l = d.querySelector('link[rel~=icon]'); if (l) { icon = true; const n = document.createElement('link'); n.rel = 'icon'; n.href = l.href; document.head.append(n); } } } catch (e) { } }, 700);
-    fit(); f.src = at; if (set.box >= 100 && HOTKEY !== 'none') setTimeout(() => tip(HOTKEY + ' opens the options'), 2500);
+    fit(); f.src = at; if (set.box >= 100) setTimeout(() => { if (HOTKEY !== 'none') tip(HOTKEY + ' opens the options. Alt+Enter is full screen'); wake(7000); }, 2500);
     // stopping the first page can also stop the word that it has loaded, and the library waits for that
     if (window.frameElement) { const fe = window.frameElement; let told = false; fe.addEventListener('load', () => { told = true; }, { once: true }); f.addEventListener('load', () => { if (!told) fe.dispatchEvent(new Event('load')); }, { once: true }); }
   }
@@ -128,20 +132,25 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c0d10;color:#eceae4;
   if (location.search.includes(MARK)) try { history.replaceState(history.state, '', location.pathname + location.search.replace(new RegExp('[?&]' + MARK), '') + location.hash); } catch (e) { }
   const desc = (() => { let o = window, d; while (o && !(d = Object.getOwnPropertyDescriptor(o, 'devicePixelRatio'))) o = Object.getPrototypeOf(o); return d; })(), dpr0 = () => desc && desc.get ? desc.get.call(window) : 1;
   const LINES = { '4k': 2160, '1440': 1440, '1080': 1080, '720': 720 }, MIN = 144;
-  const slow = read('screen:speed'), kids = new Set(); let lvl = set.auto && slow[ID] && slow[ID].l || 1;
+  const slow = read('screen:speed'), kids = new Set(); let lvl = set.auto && (slow[ID] ? slow[ID].l : slow['*'] && slow['*'].l) || 1;   // a new game starts at the detail that this computer has been comfortable with in the others
   const inBox = () => SHELL ? SHELL.k() : 1;
   // dots drawn for each CSS pixel: 4K means what a 4K screen would show in the same place
   const full = () => { if (BOSS && BOSS.dens) return BOSS.dens(); const n = LINES[set.res]; if (!n) return dpr0() * inBox(); const a = screen.width || 1920, b = screen.height || 1080; return inBox() * Math.max(n * 16 / 9 / Math.max(a, b), n / Math.min(a, b)); };
   const drawn = () => { const d = full(); return set.up ? Math.min(d, Math.max(MIN / Math.max(200, (BOSS ? up : window).innerHeight), d / set.up)) : OWN ? dpr0() : LINES[set.res] ? d * lvl : d; };
   // Most games write "the smaller of what the screen asks for and my own limit", with a limit from before the box. Here the first one wins, so 4K means 4K;
   // a game that then runs slow is turned down by the watcher further on. The value asked for carries a tiny mark, so no other sum is ever touched.
-  let mk = NaN, mkw = NaN, mkh = NaN; const lead = () => !OWN && !PHONE && !set.up && LINES[set.res] && set.lift !== false;
-  const marked = () => { const v = drawn(); if (!lead()) { mk = mkw = mkh = NaN; return v; } mk = v * (1 + 2e-7); mkw = mk * innerWidth; mkh = mk * innerHeight; return mk; };
-  { const m0 = Math.min; const min = function min(a, b) { if (arguments.length === 2) return a === mk || a === mkw || a === mkh ? a : b === mk || b === mkw || b === mkh ? b : m0(a, b); for (let i = 0; i < arguments.length; i++) { const v = arguments[i]; if (v === mk || v === mkw || v === mkh) return v; } return m0.apply(Math, arguments); }; if (!OWN && !PHONE) try { Object.defineProperty(min, 'length', { value: 2 }); Math.min = min; } catch (e) { } }
+  // The rule is in place only for the sums that directly follow, because a game counts on Math.min being fast.
+  let mk = NaN, mkw = NaN, mkh = NaN, left = 0, lifted = false; const min0 = Math.min, lead = () => !OWN && !PHONE && !set.up && LINES[set.res] && set.lift !== false;
+  const drop = () => { if (lifted) { lifted = false; if (Math.min === min) Math.min = min0; } }, ours = v => v === mk || v === mkw || v === mkh;
+  const min = function min(a, b) { if (--left < 0) drop(); if (arguments.length === 2) return ours(a) ? a : ours(b) ? b : min0(a, b); for (let i = 0; i < arguments.length; i++) if (ours(arguments[i])) return arguments[i]; return min0.apply(Math, arguments); };
+  const marked = () => { const v = drawn(); if (!lead()) { mk = mkw = mkh = NaN; return v; } mk = v * (1 + 2e-7); mkw = mk * innerWidth; mkh = mk * innerHeight; left = 60; if (!lifted && Math.min === min0) { lifted = true; Math.min = min; queueMicrotask(drop); } return mk; };
   try { Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: marked, set() { } }); } catch (e) { }
 
+  const fine = () => !OWN && !PHONE && !!LINES[set.res] && drawn() / Math.max(.1, dpr0() * inBox()) >= 1.25;
   /* what kind of canvas each one is, for the shaders */
-  const kinds = new WeakMap(); for (const K of [window.HTMLCanvasElement]) if (K) { const g0 = K.prototype.getContext; K.prototype.getContext = function (t, ...a) { const c = g0.call(this, t, ...a); if (c && !kinds.has(this)) { kinds.set(this, /webgl/.test(t) ? 'gl' : t); if (fx && fx.saw) fx.saw(this, c); } if (c && /webgl/.test(t)) c.__cv = this; return c; }; const tr = K.prototype.transferControlToOffscreen; if (tr) K.prototype.transferControlToOffscreen = function () { kinds.set(this, 'off'); return tr.call(this); }; }
+  const kinds = new WeakMap(); for (const K of [window.HTMLCanvasElement]) if (K) { const g0 = K.prototype.getContext; K.prototype.getContext = function (t, ...a) {
+    if (/webgl/.test(t)) { const o = Object.assign({}, a[0]); if ((!o.powerPreference || o.powerPreference === 'default') && (!set.gpu || set.gpu === 'made')) o.powerPreference = 'high-performance'; if (o.antialias !== false && (!set.aachip || set.aachip === 'made') && fine()) o.antialias = false; a[0] = o; }   // the faster chip, and no second edge smoothing when the picture is drawn larger than it is shown
+    const c = g0.call(this, t, ...a); if (c && !kinds.has(this)) { kinds.set(this, /webgl/.test(t) ? 'gl' : t); if (fx && fx.saw) fx.saw(this, c); } if (c && /webgl/.test(t)) c.__cv = this; return c; }; const tr = K.prototype.transferControlToOffscreen; if (tr) K.prototype.transferControlToOffscreen = function () { kinds.set(this, 'off'); return tr.call(this); }; }
 
   let nudgeT = 0; const nudge = () => { unwait(nudgeT); nudgeT = wait(() => { window.dispatchEvent(new Event('resize')); if (fx) fx.look(); for (const k of kids) k.nudge(); }, 90); };
   let fx = null, coming = null; const fetchPart = (file, ready) => new Promise((ok, no) => { if (ready()) return ok(); const x = document.createElement('script'); x.src = new URL(file, here).href; x.onload = () => ok(); x.onerror = () => { x.remove(); no(new Error(file + ' did not load')); }; (document.head || document.documentElement).append(x); });
@@ -228,6 +237,33 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c0d10;color:#eceae4;
   };
   if (BOSS) { try { frameElement.setAttribute('data-screenkit-inner', ''); } catch (e) { } BOSS.join(api); addEventListener('pagehide', () => BOSS.leave(api)); }
   addEventListener('storage', e => { if (e.key === EVERY || e.key === KEY) api.reload(); });
+  /* ---------- full screen is one press away in every game: Alt+Enter, the buttons under the box, or this one where a game has no box of mine ---------- */
+  const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement), canFull = () => { const e = document.documentElement; return e.requestFullscreen || e.webkitRequestFullscreen; };
+  api.full = () => { if (BOSS) return BOSS.full(); if (SHELL) return SHELL.full(); const f = canFull(); if (isFull()) return (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (!f) return; try { const p = f.call(document.documentElement); if (p && p.catch) p.catch(() => { }); } catch (e) { } };
+  addEventListener('keydown', e => { if (!e.altKey || e.code !== 'Enter' && e.key !== 'Enter' || !e.isTrusted) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) api.full(); }, true);
+  if (SHELL) { let at = 0; addEventListener('mousemove', e => { const n = e.timeStamp; if (n - at > 250) { at = n; if (SHELL.wake) SHELL.wake(); } }, { capture: true, passive: true }); }
+  else if (!BOSS && canFull() && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
+    let host = null, btn = null, big = null, hideT = 0, covered = true, was = '';
+    // games with a box of their own tell its size through window.Box: either a yes or no (third) or the name of a size (mode)
+    const own = () => { const B = window.Box; return B && typeof B.set === 'function' && ('third' in B || typeof B.mode === 'string') ? B : null; }, isBig = B => 'third' in B ? !B.third : B.mode === 'full';
+    const names = () => { const B = own(); big.hidden = !B || PHONE; if (B) big.textContent = isBig(B) ? 'Smaller' : 'Big picture'; };
+    const over = () => { const e = document.elementFromPoint(innerWidth - 30, 22); return !!(e && (e.tagName === 'CANVAS' || [...document.querySelectorAll('canvas')].some(c => { const r = c.getBoundingClientRect(); return r.width > 200 && r.right > innerWidth - 24 && r.top < 24; }))); };   // is the game's picture under the button? then it steps aside while playing
+    const show = ms => { if (!host) return; names(); host.style.display = isFull() ? 'none' : 'block'; btn.style.opacity = 1; btn.style.pointerEvents = 'auto'; unwait(hideT); if (covered) hideT = wait(() => { btn.style.opacity = 0; btn.style.pointerEvents = 'none'; }, ms); };                                           // btn: the row of buttons
+    // heard before the game hears it: some title screens take every click for themselves
+    for (const t of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click']) addEventListener(t, e => {
+      if (!host || e.target !== host) return; e.stopImmediatePropagation(); if (t !== 'click') return; const b = e.composedPath()[0].closest('button'); if (!b) return; b.blur(); if (b !== big) return api.full();
+      const B = own(); if (!B) return; if ('third' in B) B.set(isBig(B)); else if (isBig(B)) B.set(was || 'half'); else { was = B.mode; B.set('full'); } wait(() => { look(); show(5000); }, 250);
+    }, { capture: true, passive: false });
+    let look = () => { };
+    const make = () => {
+      if (host || !document.body) return; host = document.createElement('screen-full'); host.style.cssText = 'all:initial;position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:2147483000;display:block'; const r = host.attachShadow({ mode: 'open' });
+      r.innerHTML = '<style>div{display:flex;gap:4px;transition:opacity .25s}[hidden]{display:none!important}button{font:600 15px/1 system-ui,"Segoe UI",sans-serif;color:#fff;background:#15161ad9;border:1px solid #ffffff3d;border-radius:4px;min-height:38px;padding:0 13px;cursor:pointer}button:hover{background:#2b2d34}button:focus-visible{outline:3px solid #7fc4ff;outline-offset:2px}</style><div><button type="button" id="big" hidden>Big picture</button><button type="button" id="full" title="Alt+Enter">Full screen</button></div>'; btn = r.querySelector('div'); big = r.getElementById('big');
+      document.documentElement.append(host); show(8000);
+      let at = 0; const stir = e => { if (e.timeStamp - at < 300) return; at = e.timeStamp; if (e.pointerType === 'touch') return; show(2600); }; addEventListener('pointermove', stir, { capture: true, passive: true });
+      look = () => { const c = over(); names(); if (c !== covered) { covered = c; show(2600); } }; wait(look, 1500); every(look, 2500); for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, () => { show(2600); }); addEventListener('resize', () => wait(look, 200));
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', make); else make();
+  }
   if (HOTKEY !== 'none') addEventListener('keydown', e => { if (e.key !== HOTKEY || e.repeat) return; e.preventDefault(); e.stopImmediatePropagation(); if (menu && menu.isOpen()) api.close(); else api.open(); }, true);
 
   if (more() && !BOSS || BOSS && more()) {                                                       // something is switched on: its code has to be here before the game's
@@ -242,26 +278,35 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c0d10;color:#eceae4;
     if (window.navigation && navigation.addEventListener) navigation.addEventListener('navigate', e => { if (!e.cancelable || e.downloadRequest !== null && e.downloadRequest !== undefined || e.hashChange || e.navigationType === 'reload' || e.navigationType === 'traverse') return; const u = out(e.destination.url); if (u) { e.preventDefault(); SHELL.away(u); } });
   }
 
-  /* ---------- speed: when frames come late the detail comes down, once it is sure that this helps ---------- */
-  let watching = 0;
+  /* ---------- smooth play: when frames come late, or unevenly, the detail comes down in one step, once it is sure that this helps ---------- */
+  let watching = 0, eased = null;
   const middle = a => a.sort((x, y) => x - y)[a.length >> 1];
   const biggest = () => { let b = 0; for (const c of document.querySelectorAll('canvas')) b = Math.max(b, c.width * c.height); return b; };
+  // frosted glass behind the game's own panels has the whole picture blurred again for every frame, so it goes first
+  const ease = on => { if (on && !eased && document.head) { eased = document.createElement('style'); eased.textContent = '*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}'; document.head.append(eased); } else if (!on && eased) { eased.remove(); eased = null; } };
   function watch() {
-    const turn = ++watching; if (BOSS || OWN || !set.auto || !LINES[set.res] || slow[ID] && slow[ID].no) return;
-    let gaps = [], last = 0, rest = performance.now() + 6000, before = slow[ID] && slow[ID].from || 0, prev = lvl, size = 0, tries = 0;
-    const keep = (l, from) => { slow[ID] = from ? { l: +l.toFixed(2), from: Math.round(from) } : l < 1 ? { l: +l.toFixed(2) } : { l: 1, no: 1 }; write('screen:speed', slow); };   // from: still to be proved. no: less detail did not help
+    const turn = ++watching; if (BOSS || OWN || !set.auto || !LINES[set.res]) return;
+    const DAY = 864e5, mine = slow[ID] || {}; if (mine.no && Date.now() - (mine.t || 0) < 3 * DAY) { if (mine.e) ease(true); return; }
+    let gaps = [], last = 0, rest = performance.now() + 5000, size = 0, tries = 0, bad = 0, good = 0, climbed = !!slow[ID] || lvl === 1, trial = mine.from ? { l: 1, mean: mine.from, share: 0 } : null;
+    if (mine.e) ease(true);
+    const keep = (l, more) => { slow[ID] = Object.assign({ l: +l.toFixed(2), t: Date.now() }, eased ? { e: 1 } : {}, more || {}); if (!more) { const all = slow['*'] ? slow['*'].l : 1; slow['*'] = { l: +(all * .6 + l * .4).toFixed(2) }; } write('screen:speed', slow); };   // from: still to be proved. no: less detail did not help. *: what this computer manages
+    const go = (l, why) => { lvl = l; bad = good = 0; nudge(); gaps = []; rest = now0() + (why || 1700); size = biggest(); }, now0 = time.now0;
     const tick = ts => {
       if (turn !== watching) return; raf(tick);
-      const gap = ts - last; last = ts; if (ts < rest || gap > 400 || gap <= 0 || document.hidden || set.up || window.GameKit && window.GameKit.open || menu && menu.isOpen() || time.s !== 1 || time.stop || !document.hasFocus()) { if (gap > 400) rest = Math.max(rest, ts + 1500); return; }
-      gaps.push(gap); if (gaps.length < 100) return;
-      const mid = middle(gaps), cap = set.fps || window.GameKit && window.GameKit.settings.fps || 0, goal = set.goal || 48, late = 1000 / (cap ? Math.min(goal, cap * .8) : goal); gaps = []; rest = ts + 900;
-      if (before) {                                                                             // was the last step worth it?
-        if (mid > before * .9) { lvl = tries ? prev : 1; keep(lvl); watching++; nudge(); return; }
-        before = 0; keep(lvl);
+      const gap = ts - last; last = ts;
+      if (ts < rest || gap > 400 || gap <= 0 || document.hidden || set.up || window.GameKit && window.GameKit.open || menu && menu.isOpen() || time.s !== 1 || time.stop || !document.hasFocus()) { if (gap > 400) rest = Math.max(rest, ts + 1200); return; }
+      gaps.push(gap); if (gaps.length < 45) return; let sum = 0; for (const g of gaps) sum += g; if (gaps.length < 120 && sum < 2000 && sum / gaps.length < 34) return;
+      const n = gaps.length, mean = sum / n, cap = +set.fps || window.GameKit && window.GameKit.settings.fps || 0, goal = 1000 / (cap ? Math.min(set.goal || 57, cap * .95) : set.goal || 57); let late = 0; for (const g of gaps) if (g > goal * 1.45) late++; const share = late / n, mid = middle(gaps); gaps = [];
+      if (trial) {                                                                              // was the last step worth it?
+        const b = trial; trial = null; if (b.up) { if (share > .06) { keep(b.l); go(b.l); } else keep(lvl); return; }
+        if (share < b.share * .7 || mean < b.mean * .92) keep(lvl); else { ease(false); keep(b.l, tries > 1 ? { no: 1 } : {}); go(b.l); if (tries > 1) watching++; return; }
       }
-      const low = (set.floor || 50) / 100; if (mid <= late || lvl <= low || tries >= 4) return;
-      tries++; prev = lvl; before = mid; size = biggest(); lvl = Math.max(low, Math.min(lvl - .1, lvl * Math.sqrt(16 / mid))); nudge(); rest = ts + 2600;
-      wait(() => { if (turn === watching && size === biggest()) { keep(lvl, before); watching++; } }, 1800);   // this game sets its size once, when it starts: next time, then
+      if (share > .1 || mid > goal * 1.2) { good = 0; bad += mid > goal * 1.7 ? 2 : 1; } else { bad = 0; if (share < .01) good++; }
+      const low = (set.floor || 50) / 100;
+      if (bad >= 2 && lvl > low && tries < 5) { tries++; trial = { l: lvl, mean, share }; const to = Math.max(low, Math.min(lvl * .86, lvl * Math.sqrt(goal * .92 / Math.max(goal, mid)))); ease(true); keep(lvl, { l: +to.toFixed(2), from: Math.round(mean) }); go(to);
+        wait(() => { if (turn === watching && size && size === biggest() && !eased) watching++; }, 1600); return; }                                                                                 // this game sets its size once, when it starts: next time, then
+      if (good >= 8 && !climbed && lvl < 1) { climbed = true; trial = { up: 1, l: lvl, mean, share }; go(Math.min(1, lvl * 1.35)); }                  // room to spare: try a sharper picture once
+      else if (good === 8 && !slow[ID]) keep(lvl);
     };
     raf(tick);
   }
