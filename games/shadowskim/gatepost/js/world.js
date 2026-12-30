@@ -20,20 +20,28 @@ export class Geo{constructor(){this.p=[];this.n=[];this.u=[];this.c=[];this.i=[]
 function foliageMat(tex,{sway=.05,at=.42,a2c=true}={}){
   const m=new THREE.MeshLambertMaterial({map:tex,alphaTest:at,side:THREE.DoubleSide,vertexColors:true,alphaToCoverage:a2c});
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,{uTime:U.time,uWind:U.wind,uSun:U.sunDir,uSunC:U.sunCol,uTr:U.trans,uSn:U.snow});
-    s.vertexShader='uniform float uTime,uWind;varying vec3 vWn;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    s.vertexShader='uniform float uTime,uWind;varying vec3 vWn,vWv;varying vec2 vIp;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       #ifdef USE_INSTANCING
       vec3 ip=instanceMatrix[3].xyz;float hh=max(0.,position.y);
-      transformed.x+=(sin(uTime*1.7+ip.x*.31+ip.z*.17)+.5*sin(uTime*4.3+position.x*2.1+ip.z))*${sway.toFixed(3)}*uWind*hh;
-      transformed.z+=sin(uTime*2.1+ip.z*.27+position.z*1.7)*${(sway*.7).toFixed(3)}*uWind*hh;
-      vWn=normalize(mat3(instanceMatrix)*normal);
+      float gst=.35+1.25*pow(.5+.5*sin(uTime*.62-dot(ip.xz,vec2(.047,.034))+sin(ip.x*.023+uTime*.19)*1.4),2.);
+      transformed.x+=(sin(uTime*1.7+ip.x*.31+ip.z*.17)+.5*sin(uTime*4.3+position.x*2.1+ip.z)+.8)*${sway.toFixed(3)}*uWind*hh*gst;
+      transformed.z+=(sin(uTime*2.1+ip.z*.27+position.z*1.7)+.4)*${(sway*.7).toFixed(3)}*uWind*hh*gst;
+      transformed+=normal*sin(uTime*6.7+dot(position,vec3(3.1,2.3,4.7))+ip.x)*.022*gst*uWind*min(1.,hh);
+      vWn=normalize(mat3(instanceMatrix)*normal);vIp=ip.xz;
       #else
-      vWn=normal;
+      vWn=normal;vIp=vec2(0.);
+      #endif
+      #ifdef USE_INSTANCING
+      vWv=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz-cameraPosition;
+      #else
+      vWv=(modelMatrix*vec4(transformed,1.)).xyz-cameraPosition;
       #endif`);
-    s.fragmentShader='uniform vec3 uSun,uSunC;uniform float uTr,uSn;varying vec3 vWn;\n'+s.fragmentShader
+    s.fragmentShader='uniform vec3 uSun,uSunC;uniform float uTr,uSn;varying vec3 vWn,vWv;varying vec2 vIp;\n'+s.fragmentShader
      .replace('#include <color_fragment>',`#include <color_fragment>
+      {float a=fract(sin(dot(floor(vIp*3.),vec2(12.9,78.2)))*43758.5)-.5,b=fract(sin(dot(floor(vMapUv*9.)+vIp,vec2(39.3,11.1)))*2731.7)-.5;diffuseColor.rgb*=vec3(1.+a*.34+b*.20,1.+a*.06+b*.16,1.-a*.30);}
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.79,.87)*(.55+.5*vColor.g),uSn*smoothstep(.30,.80,normalize(vWn).y+(vMapUv.x*7.3-floor(vMapUv.x*7.3)-.5)*.35));`)
      .replace('#include <normal_fragment_begin>','float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
-     .replace('#include <opaque_fragment>',`outgoingLight+=diffuseColor.rgb*uSunC*uTr*(.35+.65*max(0.,-dot(normalize(vWn),uSun)));
+     .replace('#include <opaque_fragment>',`{vec3 vd=normalize(vWv);float bk=pow(max(dot(vd,uSun),0.),3.),sh=.45+.55*clamp(vColor.g*1.2,0.,1.);outgoingLight+=diffuseColor.rgb*vec3(1.08,1.14,.62)*uSunC*uTr*(.25+.55*max(0.,-dot(normalize(vWn),uSun))+1.5*bk)*sh;vec3 hv=normalize(uSun-vd);outgoingLight+=uSunC*uTr*.10*pow(max(dot(normalize(vWn),hv),0.),18.)*sh*(1.-uSn);}
       #include <opaque_fragment>`)};
   m.customProgramCacheKey=()=>'fol'+sway;
   m.userData.depth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:tex,alphaTest:at,side:THREE.DoubleSide});
@@ -251,9 +259,9 @@ export function buildWorld(T,M,F,q){
   // ---- grass, bracken, rocks
   const SY=def.snowY||rg.snowY||1e5,bare=(X,Y,Z)=>Y>SY-6+noise(X/40,Z/40)*46;const dens=q.grass;const tilt=(X,Z,i,y,k)=>{const a=T.ground(X+.35,Z,i).y-y,b=T.ground(X,Z+.35,i).y-y;return[clamp(Math.atan(a/.35),-.9,.9)*k,clamp(Math.atan(b/.35),-.9,.9)*k]};
   for(let i=0;i<n;i++)for(const sg of[-1,1]){const wall=(sg>0?T.wallR:T.wallL)[i],hill=sg===T.side;
-    const gN=17*dens*gF;for(let k=0;k<gN;k++){if(k>=(gN|0)&&r()>gN%1)break;let e=-.06+Math.pow(r(),1.5)*(k%3?2.6:8);const p=T.at(i+r(),sg*(T.hw[i]+e)),R=T.ground(p.x,p.z,i);if(wall){const x=Math.abs(R.d)-wall;if(x>-.02&&x<.5)continue}if(R.e<-.12)continue;if(!free(p.x,p.z,5.2))continue;if(bare(p.x,R.y,p.z)&&r()<.88)continue;
-      const s=(R.e<.35?.36:.62)+r()*.45,sh=shd(p.x,p.z),t=tint(p.x,p.z,.3);const y=R.y,tl=R.e>1.2?tilt(p.x,p.z,i,y,.85):[0,0];place3('grass'+(r()*2|0),p.x,y-.02,p.z,s*1.2,s*(.6+r()*.65),tl,r()*6.3,rg.snow?[1.5*sh,1.3*sh,1.0*sh]:[t[0]*sh*GT[0]*gT[0],t[1]*sh*GT[1]*gT[1],t[2]*sh*GT[2]],i)}
-    const fN=fF*(hill?3.6:1.3)*dens*(def.moor?.7:1)*(1+T.wood[i]*.3);for(let k=0;k<fN;k++){if(k>=(fN|0)&&r()>fN%1)break;const e=.65+Math.pow(r(),1.3)*(hill?17:8),p=T.at(i+r(),sg*(T.hw[i]+e)),R=T.ground(p.x,p.z,i);if(wall){const x=Math.abs(R.d)-wall;if(x>-.45&&x<.75)continue}if(R.e<.6||noise(p.x/9,p.z/9)<-.32||!free(p.x,p.z,6))continue;
+    const gN=23*dens*gF;for(let k=0;k<gN;k++){if(k>=(gN|0)&&r()>gN%1)break;let e=-.06+Math.pow(r(),1.5)*(k%3?2.6:8);const p=T.at(i+r(),sg*(T.hw[i]+e)),R=T.ground(p.x,p.z,i);if(wall){const x=Math.abs(R.d)-wall;if(x>-.02&&x<.5)continue}if(R.e<-.12)continue;if(!free(p.x,p.z,5.2))continue;if(bare(p.x,R.y,p.z)&&r()<.88)continue;
+      const s=((R.e<.35?.36:.62)+r()*.45)*(r()<.10&&R.e>.5?1.45:1),sh=shd(p.x,p.z),t=tint(p.x,p.z,.3);const y=R.y,tl=R.e>1.2?tilt(p.x,p.z,i,y,.85):[0,0];place3('grass'+(r()*2|0),p.x,y-.02,p.z,s*1.2,s*(.6+r()*.65),tl,r()*6.3,rg.snow?[1.5*sh,1.3*sh,1.0*sh]:[t[0]*sh*GT[0]*gT[0],t[1]*sh*GT[1]*gT[1],t[2]*sh*GT[2]],i)}
+    const fN=fF*(hill?4.4:1.7)*dens*(def.moor?.7:1)*(1+T.wood[i]*.3);for(let k=0;k<fN;k++){if(k>=(fN|0)&&r()>fN%1)break;const e=.65+Math.pow(r(),1.3)*(hill?17:8),p=T.at(i+r(),sg*(T.hw[i]+e)),R=T.ground(p.x,p.z,i);if(wall){const x=Math.abs(R.d)-wall;if(x>-.45&&x<.75)continue}if(R.e<.6||noise(p.x/9,p.z/9)<-.32||!free(p.x,p.z,6))continue;
       const s=.6+r()*.6,sh=shd(p.x,p.z),t=tint(p.x,p.z,.35),dead=r()<.09;const y=R.y,tl=tilt(p.x,p.z,i,y,.7);if(Math.hypot(tl[0],tl[1])>.60||bare(p.x,y,p.z))continue;place3('fern',p.x,y-.05,p.z,s,s*(.8+r()*.4),tl,r()*6.3,dead?[1.7*sh,1.0*sh,.55*sh]:[t[0]*sh,t[1]*sh,t[2]*sh],i)}
     if(r()<(hill?.10:.03)){const e=1+Math.pow(r(),1.5)*14,p=T.at(i,sg*(T.hw[i]+e)),R=T.ground(p.x,p.z,i);if(!wall||Math.abs(R.d)>wall+.9){const s=.12+Math.pow(r(),3)*.75;const c=.7+r()*.5;put('rock',p.x,R.y+s*.05,p.z,s,r()*6.3,[c,c,c],i,s*.7,r(),r())}}}
   // ---- geometry library and instanced meshes
