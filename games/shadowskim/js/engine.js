@@ -56,7 +56,7 @@ export class Engine {
   // nothing between here and the sun, neither ground nor anything built
   clearSun(p) { const S = G.uSun.value; if (this.T.ray(p, S, 5000) < 5000) return false; const k = this.T.sol; if (k) for (let t = 2, i = 0; t < 1500 && i < 60; i++) { const d = k.sd(p.x + S.x * t, p.y + S.y * t, p.z + S.z * t, 46); if (d < 0.2) return false; t += Math.max(1.5, d); } return true; }
   // stand somewhere else on the same mountain
-  launch(i) { const m = this.T.meta, l = m.launches[i] || m.launches[0]; Object.assign(m, pick(l)); this.T.setExit(); this.tg.uniforms.uLZ.value.set(m.ex[0], m.ex[2], m.lz[0], m.lz[2]); G.uAir.value.y = d_base(this.T); this.setSea(); this.props.setLaunch(); this.shC = [null, null]; this.shSet = null; this.post.first = true; }
+  launch(i) { const m = this.T.meta, l = typeof i === 'object' ? i : m.launches[i] || m.launches[0]; Object.assign(m, pick(l)); this.T.setExit(); this.tg.uniforms.uLZ.value.set(m.ex[0], m.ex[2], m.lz[0], m.lz[2]); G.uAir.value.y = d_base(this.T); this.setSea(); this.props.setLaunch(); this.shC = [null, null]; this.shSet = null; this.post.first = true; }
   resize(w, h) { this.vw = w; this.vh = h; }
   shadows(ex, ey, ez, fx, fz) {
     const S = G.uSun.value, y = this.T.sol ? Math.max(this.T.h(ex, ez), ey - 500) : this.T.h(ex, ez); G.uShOn.value = this.T.sol || ey - y < 900 ? 1 : 0; if (!G.uShOn.value) return; let did = false;

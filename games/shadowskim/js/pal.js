@@ -19,4 +19,4 @@ const FARW = { jungle: .72, alpine: .58, meadow: .45, autumn: .52, snow: .42, wh
 // how much of the low ground is farmed
 const FLD = { meadow: 1, autumn: .9, alpine: .85, white: .6, steppe: .5, jungle: .45 };
 let n = 0;
-export const world = (id, gen, group, name, region, blurb, pal, light, o) => ({ ...BASE, ...PAL[pal], farw: FARW[pal] ?? 0, fields: gen === 'giants' || gen === 'towers' || gen === 'wonders' || gen === 'descents' ? FLD[pal] || 0 : 0, id, gen, group, name, region, blurb, light, seed: +(((id.length * 37 + id.charCodeAt(0) * 13 + id.charCodeAt(1) * 7 + ++n * 29) % 97) / 97 + .01).toFixed(3), ...o });
+export const world = (id, gen, group, name, region, blurb, pal, light, o) => ({ ...BASE, ...PAL[pal], farw: FARW[pal] ?? 0, fields: gen === 'giants' || gen === 'towers' || gen === 'wonders' || gen === 'descents' || gen === 'sky' ? FLD[pal] || 0 : 0, id, gen, group, name, region, blurb, light, seed: +(((id.length * 37 + id.charCodeAt(0) * 13 + id.charCodeAt(1) * 7 + ++n * 29) % 97) / 97 + .01).toFixed(3), ...o });

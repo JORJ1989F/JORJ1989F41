@@ -67,6 +67,8 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 8px;t
  <div id="post">
   <h1>Shadowskim</h1>
   <button class="bd" id="go"><b>Fly</b></button>
+  <button class="bd" data-p="sport"><b>Sport</b><span></span></button>
+  <button class="bd" data-p="job"><b>Mission</b><span></span></button>
   <button class="bd" data-p="place"><b>Map</b><span></span></button>
   <button class="bd" data-p="launch"><b>Launch point</b><span></span></button>
   <button class="bd" data-p="mode"><b>Flight</b><span></span></button>
@@ -118,7 +120,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 8px;t
 <div id="hud" hidden>
  <div class="tl"><div id="mName"></div><div id="mVal"></div><div id="mSub"></div></div>
  <div class="tr"><div id="clock">0:00</div><div id="cname"></div></div>
- <div class="bl"><div id="spd"><span>0</span><small></small></div><div id="tele"><div>Above ground<b id="tA"></b></div><div>Glide<b id="tG"></b></div><div>G<b id="tL"></b></div></div></div>
+ <div class="bl"><div id="spd"><span>0</span><small></small></div><div id="tele"><div>Above ground<b id="tA"></b></div><div><span id="tGn">Glide</span><b id="tG"></b></div><div>G<b id="tL"></b></div></div></div>
  <div class="br"><canvas id="prof" width="540" height="190" aria-hidden="true"></canvas></div>
  <div id="near"><b></b><i><u></u></i></div>
  <div id="fuel" hidden>Boost<div><u></u></div><span id="scuff"></span></div>
@@ -134,7 +136,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 8px;t
 <div class="boxed" id="resBox" hidden><div class="sheet" id="res"></div></div>
 <div id="padbar" hidden></div>
 <div id="load"><h1>Shadowskim</h1><div class="bar" role="progressbar" aria-label="Loading"><i></i></div><p id="ltxt">Loading</p><p style="font-size:13px">Produced by Jack Orville Rose Jr 2026</p></div>
-<div id="stamp">Last updated Dec 30, 2026, 2:47 AM</div>
+<div id="stamp">Last updated Dec 30, 2026, 3:00 AM</div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

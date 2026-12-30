@@ -1,10 +1,12 @@
 # JORJ1989F41: Shadowskim
 
-**Shadowskim** is a realistic 3D wingsuit flying game. Step off a ledge, skim the rock close enough to chase your own shadow, thread the rings, then open the parachute and land on the light.
+**Shadowskim** is a realistic 3D flying game: wingsuit, skydiving and paragliding. Step off a ledge, skim the rock close enough to chase your own shadow, thread the rings, then open the parachute and land on the light.
 
 - 225 maps with 20 launch points on each: valleys, fjords, lone peaks, karst, canyons and volcanoes, plus giant pits, wonders of the world, mile-high towers, cranes, bridges and water towers, floating islands and other planets
 - 20 of them start on a mountain far out of town and land in the middle of a big city
 - Every one of the 4,500 launches has been test-flown by the autopilot
+- **100 skydiving missions**, each on its own map, from a first jump over a grass field to a leap out of a moon lander: spot landings, gates, speed runs, tracking, link-ups with three other jumpers, and canopy courses. You leave from a twin turboprop, a cargo ramp, a helicopter, a balloon or a lander
+- **50 paragliding missions**: circle in rising air, soar along a windy ridge, fly cross-country from marker to marker, race through slalom gates, or put it down on the spot
 - Cities with lit windows, shops and roof gear, farmland with hedges, lanes, farmyards and traffic, and air that fades into the horizon the way it really does
 - Nine kinds of light: made for this map, above the clouds, misty dawn, morning, midday, golden evening, red sunset, thunderstorm and northern lights
 - Waterfalls, lava, sailing boats, birds, rain, lightning, and hot-air balloons you can bounce off
@@ -48,7 +50,7 @@ Everything the game needs is in its folder, so it also plays with no connection.
 
 | Folder | What it holds |
 | --- | --- |
-| `games/shadowskim/js/` | The game: `flight.js` is the flying, `terrain.js` the ground, `rag.js` and `crash.js` the crashes, `fun.js` the updrafts, gates and party balloons, `life.js` the waterfalls, boats, balloons and weather, `rings.js` the rings and landing light, `maps.js` the list of maps |
+| `games/shadowskim/js/` | The game: `flight.js` is the flying, `terrain.js` the ground, `rag.js` and `crash.js` the crashes, `fun.js` the updrafts, gates and party balloons, `life.js` the waterfalls, boats, balloons and weather, `rings.js` the rings and landing light, `air.js` the skydiving and paragliding, `w_sky.js` and `w_para.js` their missions, `maps.js` the list of maps |
 | `games/shadowskim/data/` | One file per map with its heights, forest and launch points, and one for the pilot |
 | `games/shadowskim/tex/` | Rock, gravel, grass, soil and foliage |
 | `games/shadowskim/img/` | Pictures for the menus |
