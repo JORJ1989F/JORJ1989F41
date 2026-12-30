@@ -152,13 +152,31 @@ void main(){ vec3 p=vP; float wz=wl(p.xz); vec3 em=vec3(0); float d=distance(uEy
   float wn=1.-smoothstep(30.,130.,d), wm=1.-smoothstep(250.,1100.,d); vec2 u=p.xz; vec2 ax=dx.xz,by=dy.xz;
   #define GS(s,l) textureGrad(uAlb,vec3(u*s,l),ax*s,by*s).rgb*2.
   #define GN(s,l) textureGrad(uNrm,vec3(u*s,l),ax*s,by*s).rgb
-  vec3 gd=vec3(0); vec3 ga=mix(cGrass,cGrass2,smoothstep(.3,.75,n1.g*.55+n2.r*.45)); ga*=mix(vec3(1.),GS(.011,2.),.55); vec3 t; if(wm>0.){ ga*=mix(vec3(1.),GS(.052,3.),.75*wm); t=GN(.052,3.); gd.xz+=(t.xy*2.-1.)*.7*wm; } if(wn>0.){ ga*=mix(vec3(1.),GS(.31,2.),.8*wn); t=GN(.31,2.); gd.xz+=(t.xy*2.-1.)*.8*wn; }
+  vec3 gd=vec3(0); vec3 ga=mix(cGrass,cGrass2,smoothstep(.3,.75,n1.g*.55+n2.r*.45)); { vec2 ur=vec2(u.x*.80-u.y*.60,u.x*.60+u.y*.80)*.0067,ar=vec2(ax.x*.80-ax.y*.60,ax.x*.60+ax.y*.80)*.0067,br=vec2(by.x*.80-by.y*.60,by.x*.60+by.y*.80)*.0067; vec3 g2=textureGrad(uAlb,vec3(ur,2.),ar,br).rgb*2.; ga*=mix(vec3(1.),mix(GS(.011,2.),g2,smoothstep(.34,.66,n2.b)),.55); } vec3 t; if(wm>0.){ ga*=mix(vec3(1.),GS(.052,3.),.75*wm); t=GN(.052,3.); gd.xz+=(t.xy*2.-1.)*.7*wm; } if(wn>0.){ ga*=mix(vec3(1.),GS(.31,2.),.8*wn); t=GN(.31,2.); gd.xz+=(t.xy*2.-1.)*.8*wn; }
   ga=mix(ga,cSoil*1.1,smoothstep(.55,.8,n2.g)*smoothstep(.25,.7,s)*.7);
-  if(uFields>0.&&(inN>.5||MADEF>0)){ float fl=smoothstep(.2,.09,s)*smoothstep(uCultH+45.,uCultH+20.,p.y)*(1.-m.r); if(fl>0.){ vec2 fp=u+(textureLod(uN2,u/2600.,5.).rg-.5)*420.; float rr=.32+hash12(floor(fp/vec2(900.)))*.2; fp=mat2(cos(rr),-sin(rr),sin(rr),cos(rr))*fp; vec2 cl=vec2(74.,132.); vec2 id=floor(fp/cl); fp.y+=hash12(id.xx)*60.; id=floor(fp/cl); vec2 fr=fract(fp/cl); float r=hash12(id),r2=hash12(id+7.); float ed=min(min(fr.x,1.-fr.x)*cl.x,min(fr.y,1.-fr.y)*cl.y); vec3 fc=r<.58?mix(vec3(.80,.98,.62),vec3(1.18,1.22,.72),r2):r<.8?vec3(1.55,1.4,.78):vec3(.62,.84,.5);
+  if(uFields>0.&&(inN>.5||MADEF>0)){ float fl=smoothstep(.2,.09,s)*smoothstep(uCultH+45.,uCultH+20.,p.y)*(1.-m.r); if(fl>0.){ vec2 fp=u+(textureLod(uN2,u/2600.,5.).rg-.5)*420.; float rr=.32+hash12(floor(fp/vec2(900.)))*.2; fp=mat2(cos(rr),-sin(rr),sin(rr),cos(rr))*fp; vec2 cl=vec2(74.,132.);
   #ifdef MADE
-  fc=r<.42?mix(vec3(.84,.92,.80),vec3(1.12,1.08,.86),r2):r<.62?mix(vec3(1.7,1.32,.86),vec3(2.1,1.55,.95),r2):r<.74?vec3(.70,.80,.60):r<.90?cSoil*mix(1.2,1.9,r2)/max(cGrass,vec3(.02)):vec3(1.5,1.45,.40); fc=mix(fc,cForest*1.6/max(cGrass,vec3(.02)),step(.30,hash12(id.yx+3.))*smoothstep(2.6+fwidth(fp.x),2.,ed)*.85); fc=mix(vec3(1.),fc,.22+.78*smoothstep(15.,220.,d));
+  // small fields next to big ones: neighbours are joined two or four at a time
+  fp.y+=hash12(vec2(floor(fp.x/(cl.x*2.)),3.))*264.; { float hb=hash12(floor(fp/(cl*2.))+31.); cl*=hb<.34?vec2(2.):hb<.56?vec2(2.,1.):hb<.74?vec2(1.,2.):vec2(1.); }
+  #else
+  fp.y+=hash12(floor(fp/cl).xx)*60.;
+  #endif
+  vec2 id=floor(fp/cl)+cl*.013; vec2 fr=fract(fp/cl); float r=hash12(id),r2=hash12(id+7.); vec2 e2=min(fr,1.-fr)*cl; float ed=min(e2.x,e2.y),fw=max(length(ax),length(by)); vec3 fc=r<.58?mix(vec3(.80,.98,.62),vec3(1.18,1.22,.72),r2):r<.8?vec3(1.55,1.4,.78):vec3(.62,.84,.5);
+  #ifdef MADE
+  { float rg=textureLod(uN2,u/7300.,3.).g; r=fract(r*.82+rg*.9); vec3 iv=1./max(cGrass,vec3(.02)); // each district grows its own mix
+  fc=r<.38?mix(vec3(.80,.86,.84),vec3(1.06,1.00,.90),r2):r<.56?mix(vec3(1.75,1.36,1.02),vec3(2.15,1.66,1.20),r2):r<.70?mix(vec3(.60,.70,.62),vec3(.74,.84,.66),r2):r<.84?cSoil*mix(1.25,1.95,r2)*iv:r<.89&&rg>.5?vec3(1.62,1.46,.50):mix(vec3(1.12,1.10,.92),vec3(1.34,1.20,.94),r2);
+  fc*=mix(.84,1.13,n2.g*.6+n3.r*.4); float trm=smoothstep(.7+fw*.5,.15,abs(abs(mod(fp.x,24.)-12.)-.95)); fc*=1.-.24*trm*step(.38,r)*(1.-smoothstep(150.,900.,d)); // wheel lines through the crop
+  float hk=step(.26,hash12(id.yx+3.)),w=2.4+fw*.6; fc=mix(fc,cForest*1.5*iv,hk*smoothstep(w,w-.8-fw*.4,ed)*.85*min(1.,3.4/(2.2+fw)));
+  // trees standing in the hedges, with their shadows beside them
+  if(fw<9.){ bool vx=e2.x<e2.y; float lo=vx?fp.y:fp.x,E=floor((vx?fp.x+(fr.x<.5?-ed:ed):fp.y+(fr.y<.5?-ed:ed))+.5),sg=floor(lo/17.); vec2 hh=vec2(hash12(vec2(sg,E)),hash12(vec2(sg+9.,E))); if(hh.x>.40){ float R=mix(2.6,6.8,hh.y); vec2 c=vec2(vx?(fr.x<.5?e2.x:-e2.x):(fr.y<.5?e2.y:-e2.y),(fract(lo/17.)-.5)*17.+(hh.y-.5)*5.); vec2 sd=vec2(1.5,2.4); float t0=length(c),ts=length(c-sd*sign(c.x+.001)*.9); fc*=1.-.42*smoothstep(R+.8+fw,R-.6,ts); fc=mix(fc,cForest*mix(1.1,2.1,n3.g)*(.72+.5*smoothstep(-R,R,c.y+c.x))*iv,smoothstep(R+fw*.5,R-.9-fw*.5,t0)); } }
+  // sheep and cattle in the pasture, round bales on the stubble
+  if(fw<.45&&(r<.38||r>.38&&r<.56)){ vec2 q=fp/11.,qi=floor(q); float h=hash12(qi+id*3.); if(h>.86&&r2>.35){ vec2 c=(fract(q)-.5)*11.+(vec2(hash12(qi+2.),hash12(qi+5.))-.5)*6.; float R=r<.38?.62:.85,t0=length(c*(r<.38?vec2(1.,.62):vec2(1.)));  fc*=1.-.45*smoothstep(R+.7,R-.1,length(c-vec2(.55,.4))); fc=mix(fc,(r<.38?(hash12(id+13.)>.5?vec3(.62,.60,.55):vec3(.10,.07,.05)):vec3(.50,.39,.18))*iv,smoothstep(R+fw,R-fw,t0)); } }
+  fc=mix(fc,vec3(1.02,.98,.86),smoothstep(26.,120.,fw)); fc=mix(vec3(1.),fc,.22+.78*smoothstep(15.,220.,d)); }
   #endif
  float mow=.5+.5*sin(fp.x*(r2>.5?.95:1.4)); fc*=mix(1.,.86+.28*smoothstep(.3,.7,mow),step(.35,r)*(1.-smoothstep(500.,1500.,d))); fc*=1.-.3*smoothstep(1.6,.4,ed); fc=mix(fc,vec3(1.05,1.08,.68),smoothstep(6e3,1.5e4,d)); ga*=mix(vec3(1.),fc,fl*uFields); } }
+  #ifdef MADE
+  ga=mix(vec3(dot(ga,vec3(.3,.55,.15))),ga,.80);
+  #endif
   float hi=smoothstep(uLv.y-260.,uLv.y+160.,p.y+(n1.r-.5)*420.+(n2.r-.5)*260.); float sc=smoothstep(.28,.62,m.g+(n3.g-.45)*.35+(n2.r-.5)*.3); vec3 stc=vec3(1.),stg=vec3(0.); float sta=1.,sts=1.; if(max(hi,sc)>.01)stones(p,N,d,dx,dy,stc,stg,sta,sts);
   float sAo=0.; if(hi>0.){ vec3 ha=mix(cScree,cRock2,.45)*mix(.86,1.08,n2.r)*stc; float k=hi*mix(.72,1.,smoothstep(.35,.6,n3.r)); ga=mix(ga,ha,k); gd=mix(gd,stg*1.1,k); sAo=k; }
   al=ga; vec3 base=N; float gw=1.;
