@@ -1,7 +1,7 @@
 // The Corvane 240R, a made-up 1983 rear-drive rally coupe, with its cockpit and crew. Local axes: x right, y up, z back; y=0 is the road.
 import * as THREE from 'three';
 import {clamp,lerp,smooth,noise} from './track.js';
-import {Geo} from './world.js';
+import {Geo,U} from './world.js';
 import {signTexture} from './tex.js';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),up=V(0,1,0);
 const cyl=(g,a,b,ra,rb,c=1,s=14,caps=true)=>{const d=b.clone().sub(a),l=d.length(),cg=new THREE.CylinderGeometry(rb,ra,l,s,1,!caps);g.add(cg,new THREE.Matrix4().compose(a.clone().lerp(b,.5),new THREE.Quaternion().setFromUnitVectors(up,d.normalize()),V(1,1,1)),c);return g};
@@ -188,13 +188,13 @@ function buildCockpit(M,car){
   // wipers live outside, on the cowl
   o.wip=[-.42,.17].map(x=>{const g=new THREE.Group();g.position.set(x,.925,-.665);const w=new Geo();cyl(w,V(0,0,0),V(.40,.012,.0),.006,.004);w.box(.44,.012,.010,.28,.004,.004,.6);const m=w.mesh(P(0x0a0b0c,.6));g.add(m);G.add(g);const inc=new THREE.Quaternion().setFromAxisAngle(V(1,0,0),-1.02);g.userData={inc,m};g.quaternion.copy(inc);return g});
   // the cabin is lit through its windows: darker low down and on faces turned away from the glass
-  o.inv={value:new THREE.Matrix4()};const seen=new Set();
-  G.traverse(q=>{if(!q.isMesh)return;q.castShadow=false;q.receiveShadow=false;const m=q.material;if(!m.isMeshStandardMaterial||seen.has(m))return;seen.add(m);const fk=m.userData.feel;m.onBeforeCompile=s=>{if(fk)feelPatch(s,fk);s.uniforms.cInv=o.inv;s.vertexShader='uniform mat4 cInv;varying vec3 cP,cN;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ncP=(cInv*modelMatrix*vec4(transformed,1.)).xyz;cN=mat3(cInv)*mat3(modelMatrix)*objectNormal;');
-    s.fragmentShader='varying vec3 cP,cN;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`{vec3 n=normalize(cN);float k=.30+.62*max(0.,-n.z)+.34*max(0.,n.y)+.30*abs(n.x);float hgt=mix(.22,1.,smoothstep(.42,.90,cP.y))*mix(1.,.45,smoothstep(1.16,1.27,cP.y));float inb=smoothstep(-.62,-.45,cP.z);float edge=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);outgoingLight*=mix(1.,k*hgt*1.45,inb);outgoingLight+=diffuseColor.rgb*inb*(.05+.16*edge)*hgt;}
+  o.inv={value:new THREE.Matrix4()};o.sunIn={value:new THREE.Vector3(0,1,0)};const seen=new Set();
+  G.traverse(q=>{if(!q.isMesh)return;q.castShadow=false;q.receiveShadow=false;const m=q.material;if(!m.isMeshStandardMaterial||seen.has(m))return;seen.add(m);const fk=m.userData.feel;m.onBeforeCompile=s=>{if(fk)feelPatch(s,fk);s.uniforms.cInv=o.inv;s.uniforms.cS=o.sunIn;s.uniforms.cC=U.sunCol;s.vertexShader='uniform mat4 cInv;varying vec3 cP,cN;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ncP=(cInv*modelMatrix*vec4(transformed,1.)).xyz;cN=mat3(cInv)*mat3(modelMatrix)*objectNormal;');
+    s.fragmentShader='varying vec3 cP,cN;uniform vec3 cS,cC;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`{vec3 n=normalize(cN);float k=.30+.62*max(0.,-n.z)+.34*max(0.,n.y)+.30*abs(n.x);float hgt=mix(.26,1.,smoothstep(.42,.90,cP.y))*mix(1.,.70,smoothstep(1.16,1.27,cP.y));float inb=smoothstep(-.62,-.45,cP.z);float edge=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);outgoingLight*=mix(1.,k*hgt*1.45,inb);outgoingLight+=diffuseColor.rgb*inb*(.05+.16*edge)*hgt;vec3 sl=normalize(cS);float win=smoothstep(.10,.75,dot(n,sl))*smoothstep(.62,1.02,cP.y+abs(cP.x)*.18)*smoothstep(1.27,1.12,cP.y);outgoingLight+=diffuseColor.rgb*cC*inb*(win*.34+.10*max(0.,-n.y)*smoothstep(1.05,1.25,cP.y));}
      #include <opaque_fragment>`)};m.customProgramCacheKey=()=>'cab'+(m.map?1:0)+(m.normalMap?1:0)+(fk||'')});
   o.pose={shift:0,l:V(),r:V()};o.lean=0;o.steerVis=0;
   const tmp=V(),el=V(),ax=V();
-  o.update=(c,dt,st)=>{ // c: car state, st: {rain,time,trip}
+  o.update=(c,dt,st)=>{o.sunIn.value.copy(U.sunDir.value).transformDirection(o.inv.value); // c: car state, st: {rain,time,trip}
     const tq=1-Math.exp(-dt*22);const ang=clamp(c.steer*7.2,-3.6,3.6);o.steerVis+=(ang-o.steerVis)*tq;const a=o.steerVis;turn.rotation.z=-a;
     o.rev(c.rpm/1000);o.spd(Math.abs(c.speed)*3.6);
     // hands: hold near ten-to-three, move with the rim, slide back once the wheel is well over

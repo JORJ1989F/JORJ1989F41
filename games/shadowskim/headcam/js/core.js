@@ -25,7 +25,7 @@ export function fbm(x, y, o = 4) { let a = .5, t = 0; for (let i = 0; i < o; i++
 export const U = {
   uTime: { value: 0 }, uSun: { value: V(.4, .6, .3).normalize() }, uSunCol: { value: V(1, 1, 1) }, uSky: { value: null },
   uFog: { value: new THREE.Vector4(2e-5, 2e-4, 0, 1) }, uFogMul: { value: V(1, 1, 1) }, uFogExt: { value: V(.75, 1, 1.45) }, uFogFlat: { value: new THREE.Vector4(0, 0, 0, 0) },
-  uNoise: { value: null }, uCloudSh: { value: new THREE.Vector4(0, .00045, 0, 0) }, uCaus: { value: 0 }, uWaterY: { value: -1e5 }, uAmb: { value: V(.3, .4, .5) }, uSkyRot: { value: 0 }, uFrm: { value: 0 }, uCam: { value: V() }, uCov: { value: new THREE.Vector4(0, 0, 0, 0) }
+  uNoise: { value: null }, uCloudSh: { value: new THREE.Vector4(0, .00045, 0, 0) }, uCaus: { value: 0 }, uWaterY: { value: -1e5 }, uAmb: { value: V(.3, .4, .5) }, uSkyRot: { value: 0 }, uFrm: { value: 0 }, uCam: { value: V() }, uCov: { value: new THREE.Vector4(0, 0, 0, 0) }, uGnd: { value: V(.24, .21, .16) }
 };
 // what the day leaves on clothes and machines: snow, dust or spray, on top of things and in the folds
 const COVER = 'float cover(float n,float up){return uCov.a*smoothstep(.585,.80,n*.84+up*.22);}\n';
@@ -97,12 +97,12 @@ export function patch(m, o = {}) {
         #endif
         vWN=normalize(mat3(modelMatrix)*wnn);
         ${o.ve || ''}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vOP; varying vec3 vWN; uniform vec4 uCov;\n' + COVER + FOG_GLSL + (o.fs || ''))
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vOP; varying vec3 vWN; uniform vec4 uCov; uniform vec3 uGnd;\n' + COVER + FOG_GLSL + (o.fs || ''))
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + (o.fc || ''))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (o.fn || ''))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (o.fr || ''))
       .replace('#include <lights_fragment_begin>', `float sunShade=cloudSh(vWP)*(uCaus>0.?mix(.7,1.,smoothstep(0.,1.,1.))*(.55+uCaus*caustic(vWP)*smoothstep(-.3,.6,vWN.y)):1.);${o.fl || ''}\n#define SUNSHADE\n#include <lights_fragment_begin>`)
-      .replace('#include <opaque_fragment>', (o.fo || '') + '\n#include <opaque_fragment>\ngl_FragColor.rgb=fogIt(gl_FragColor.rgb,vWP);' + (o.fz || ''))
+      .replace('#include <opaque_fragment>', (o.fo || '') + '\n{vec3 bn=normalize(vWN);vec2 sh=normalize(uSun.xz+1e-4);float dn=.5-.5*bn.y,wl=(1.-abs(bn.y))*(.5-.5*dot(bn.xz,sh));outgoingLight+=diffuseColor.rgb*uSunCol*uGnd*max(uSun.y,.08)*(dn*.34+wl*.30)*(1.-metalness*.8);}\n#include <opaque_fragment>\ngl_FragColor.rgb=fogIt(gl_FragColor.rgb,vWP);' + (o.fz || ''))
       .replace('#include <tonemapping_fragment>', '').replace('#include <fog_fragment>', '');
     if (o.after) o.after(s);
   };
@@ -223,7 +223,7 @@ export function initRenderer(cv) {
       float st=pow(max(0.,1.-abs((pp-sp).y)*26.),3.)*exp(-abs((pp-sp).x)*2.3);f+=vec3(.45,.62,1.)*st*.05;
       // smears and dust on the glass only show against the light
       vec2 dq=(pp+vec2(3.))*21.,di=floor(dq),dh=h2(di);float sm=step(.86,h1(di+5.3))*smoothstep(.16+.20*dh.x,.02,length(fract(dq)-.3-.4*dh));f*=1.+sm*.22*exp(-r*1.6);c+=f*flr*sunC;}
-    c=aces(c*.62);{float l0=dot(c,vec3(.2126,.7152,.0722));c*=mix(1.,pow(max(l0,.0008),-.16),.75*(1.-smoothstep(.0,.42,l0)));} float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,sat); c=(c-.42)*con+.42; {float w=smoothstep(.15,.85,l);c*=mix(vec3(.985,1.0,1.03),vec3(1.022,1.0,.972),w);c+=vec3(.004,.006,.010)*(1.-smoothstep(.0,.25,l));} c=clamp(c,0.,1.);
+    c=aces(c*.575);{float l0=dot(c,vec3(.2126,.7152,.0722));c*=mix(1.,pow(max(l0,.0010),-.115),.75*(1.-smoothstep(.0,.42,l0)));} float l=dot(c,vec3(.2126,.7152,.0722)); {float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b));c=mix(vec3(l),c,sat*(1.+.10*(1.-(mx-mn)/(mx+.02))));vec3 q=sqrt(max(c,0.));q=mix(q,q*q*(3.-2.*q),.34);c=q*q;} c=(c-.42)*(1.+(con-1.)*.6)+.42; {float w=smoothstep(.15,.85,l);c*=mix(vec3(.985,1.0,1.03),vec3(1.022,1.0,.972),w);c+=vec3(.004,.006,.010)*(1.-smoothstep(.0,.25,l));} c=clamp(c,0.,1.);
     c+= (h1(gl_FragCoord.xy*.731+fract(time*7.13)*91.)-.5)*.013*grain*(1.-l*.6);
     c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); gl_FragColor=vec4(c,1.);
    }`, { fl: { value: null }, ex: { value: null }, ae: { value: 1 }, t: { value: null }, b: { value: null }, d: { value: null }, sh: { value: null }, iVP: { value: new THREE.Matrix4() }, pVP: { value: prevVP }, res: { value: new THREE.Vector2() }, expo: { value: 1 }, sat: { value: 1 }, con: { value: 1 }, bloom: { value: 0 }, shafts: { value: 0 }, fish: { value: 0 }, blur: { value: 0 }, grain: { value: 1 }, vig: { value: 0 }, time: { value: 0 }, drops: { value: 0 }, wet: { value: 0 }, heat: { value: 0 }, under: { value: 0 }, near: { value: .1 }, far: { value: 1e4 }, nearBlur: { value: 1.7 }, tint: { value: R.tint }, flash: { value: R.flash }, flashA: { value: 0 }, th: { value: 1 }, flare: { value: 0 }, sunP: { value: new THREE.Vector2() }, sunC: { value: V(1, 1, 1) } });

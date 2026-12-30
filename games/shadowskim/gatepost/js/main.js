@@ -19,8 +19,8 @@ try{const o=JSON.parse(localStorage.getItem('gatepost83')||'{}');for(const k in 
 const save=()=>{try{localStorage.setItem('gatepost83',JSON.stringify(S))}catch(e){}};if(qs.has('in'))window.__inSkim=1;if(qs.has('stage')){S.stage=+qs.get('stage')||0;history.replaceState(null,'',location.pathname)}if(!(STAGES[S.stage]))S.stage=0;if(TEST)Object.assign(S,TEST);
 const Q=[{dpr:.8,msaa:0,sh:0,grass:.35,dist:.7,blur:6},{dpr:1.25,msaa:2,sh:1024,grass:.65,dist:.85,blur:8},{dpr:2,msaa:4,sh:2048,grass:1.1,dist:1,blur:12},{dpr:2,msaa:4,sh:4096,grass:1.8,dist:1.35,blur:16}];
 const WX=[
- {zen:[.86,.92,1.0],hor:[1.22,1.23,1.22],cl:[1.42,1.43,1.45],dk:[.80,.84,.90],cov:1,sun:[.35,.80,-.25],sc:[.25,.24,.22],dl:[1,.97,.89],di:1.9,hs:[.92,.97,1.06],hg:[.40,.41,.27],hi:1.75,fog:[1.08,1.10,1.10],fd:.00078,env:.8,exp:.90,tr:.30,wet:0,wind:1},
- {zen:[.16,.28,.52],hor:[1.15,.80,.50],cl:[1.35,.98,.72],dk:[.42,.38,.44],cov:.50,sun:[-.72,.34,-.45],sc:[2.6,1.65,.85],dl:[1,.70,.40],di:4.6,hs:[.52,.64,.92],hg:[.26,.22,.13],hi:.95,fog:[.86,.68,.50],fd:.00062,env:.7,exp:.80,tr:.75,wet:0,wind:.7},
+ {zen:[.86,.92,1.0],hor:[1.22,1.23,1.22],cl:[1.42,1.43,1.45],dk:[.80,.84,.90],cov:1,sun:[.35,.80,-.25],sc:[.25,.24,.22],dl:[1,.97,.89],di:2.5,hs:[.88,.96,1.10],hg:[.42,.41,.26],hi:1.50,fog:[1.08,1.10,1.10],fd:.00078,env:.8,exp:.90,tr:.30,wet:0,wind:1},
+ {zen:[.16,.28,.52],hor:[1.15,.80,.50],cl:[1.35,.98,.72],dk:[.42,.38,.44],cov:.50,sun:[-.72,.34,-.45],sc:[2.6,1.65,.85],dl:[1,.70,.40],di:5.6,hs:[.48,.62,.98],hg:[.34,.26,.13],hi:.84,fog:[.86,.68,.50],fd:.00062,env:.7,exp:.80,tr:.75,wet:0,wind:.7},
  {zen:[.44,.49,.55],hor:[.70,.74,.77],cl:[.80,.84,.88],dk:[.36,.40,.45],cov:1,sun:[.2,.9,.1],sc:[.06,.06,.06],dl:[.9,.95,1],di:.45,hs:[.80,.88,1],hg:[.26,.27,.20],hi:1.25,fog:[.66,.70,.73],fd:.0022,env:.9,exp:1.02,tr:.12,wet:1,wind:1.8}];
 // ---------- renderer
 const canvas=$('c');let R;try{R=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',preserveDrawingBuffer:!!TEST})}catch(e){$('lmsg').textContent='This browser has no WebGL 2, which the game needs. Try a current Chrome, Edge, Safari or Firefox.';throw e}
@@ -30,10 +30,10 @@ const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(58,1,.05,3200),pos
 const hemi=new THREE.HemisphereLight(0xffffff,0x556644,1),sun=new THREE.DirectionalLight(0xffffff,1);scene.add(hemi,sun,sun.target);const sky=makeSky();scene.add(sky);scene.fog=new THREE.FogExp2(0xffffff,.001);
 let M,F,model,T,world,car,pilot,mode='load',camMode=0,scale=1,q=Q[Math.max(0,S.quality)];
 const step=async(m,p)=>{$('lmsg').textContent=m;$('bar').firstChild.style.width=p+'%';await new Promise(r=>setTimeout(r,TEST?0:24))};
-function resize(){q=Q[S.quality];const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio||1,q.dpr)*(TEST?1:1)*scale;R.setPixelRatio(d);R.setSize(w,h,false);cam.aspect=w/h;post.size(w*d,h*d,q.msaa,q.blur)}
+function resize(){q=Q[S.quality];const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio||1,q.dpr)*(TEST?1:1)*scale;R.setPixelRatio(d);R.setSize(w,h,false);cam.aspect=w/h;post.size(w*d,h*d,q.msaa,q.blur,S.quality>0?1:0)}
 addEventListener('resize',()=>mode!=='load'&&resize());
 const pm=new THREE.PMREMGenerator(R);let env;
-const CLEAR={zen:[.12,.27,.60],hor:[.80,.93,1.06],cl:[1.55,1.56,1.58],dk:[.72,.78,.88],cov:.42,sun:[.48,.66,-.42],sc:[2.0,1.9,1.7],dl:[1,.94,.82],di:4.3,hs:[.58,.74,1.04],hg:[.40,.35,.24],hi:1.15,fog:[.76,.87,1.0],fd:.00056,env:.7,exp:.74,tr:.6,wet:0,wind:.7};
+const CLEAR={zen:[.12,.27,.60],hor:[.80,.93,1.06],cl:[1.55,1.56,1.58],dk:[.72,.78,.88],cov:.42,sun:[.48,.66,-.42],sc:[2.0,1.9,1.7],dl:[1,.94,.82],di:5.2,hs:[.54,.72,1.08],hg:[.44,.37,.24],hi:1.0,fog:[.76,.87,1.0],fd:.00056,env:.7,exp:.74,tr:.6,wet:0,wind:.7};
 const FLAKES={zen:[.62,.67,.74],hor:[.92,.95,.99],cl:[1.0,1.03,1.07],dk:[.62,.67,.74],cov:1,sun:[.2,.9,.1],sc:[.06,.06,.06],dl:[.95,.97,1],di:.6,hs:[.88,.94,1.05],hg:[.55,.58,.62],hi:1.45,fog:[.88,.92,.97],fd:.0036,env:.8,exp:.80,tr:.15,wet:0,wind:1.3};
 const reg=()=>STAGES[S.stage].region,isWet=()=>S.weather===2&&!reg().snow;
 function wxNow(){const g=reg();let w=S.weather===0&&g.clear?CLEAR:S.weather===2&&g.snow?FLAKES:WX[S.weather];w={...w,fd:w.fd*(g.fog||1)};if(g.snow&&S.weather<2){w.hg=S.weather?[.50,.44,.44]:[.62,.65,.70];w.exp*=S.weather?.82:.60;w.hi*=.95}if(g.id==='costa'&&S.weather<2)w.exp*=.90;return w}
