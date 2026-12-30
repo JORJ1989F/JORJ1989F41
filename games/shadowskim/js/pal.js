@@ -14,7 +14,7 @@ export const PAL = {
   white: { cRock: [.62, .57, .48], cRock2: [.48, .43, .36], cStain: [.55, .36, .20], cGrass: [.115, .125, .045], cGrass2: [.20, .175, .070], cScree: [.56, .51, .42], cForest: [.030, .045, .016], cSoil: [.30, .23, .14], trees: [.1, .05, .85], treeH: [5, 10], levels: [3000, 3600, 9e4, 0], style: [.35, .5, .1, .6], haze: 2.4e-5, hazeH: 1000, turb: 3.6e-6 },
   dead: { cRock: [.24, .23, .22], cRock2: [.17, .165, .16], cStain: [.28, .20, .14], cGrass: [.15, .145, .135], cGrass2: [.21, .20, .185], cScree: [.22, .215, .205], cForest: [.03, .035, .02], cSoil: [.12, .11, .10], trees: [.5, .3, .2], treeH: [6, 12], levels: [9000, 9000, 9e4, 0], style: [.25, .1, .1, .6], haze: 2.4e-5, hazeH: 1200, turb: 4e-6 },
 };
-const BASE = { roof: 1, cov: .36, base: 1700, thick: 1200, cirrus: .8, puffs: 0, wind: 3, sun: { morning: [-118, 36], noon: [160, 50], evening: [66, 9.5] } };
+const BASE = { roof: 1, cov: .36, base: 1700, thick: 1200, cirrus: .8, puffs: 8, wind: 3, sun: { morning: [-118, 36], noon: [160, 50], evening: [66, 9.5] } };
 const FARW = { jungle: .72, alpine: .58, meadow: .45, autumn: .52, snow: .42, white: .25, steppe: .12 };
 // how much of the low ground is farmed
 const FLD = { meadow: 1, autumn: .9, alpine: .85, white: .6, steppe: .5, jungle: .45 };

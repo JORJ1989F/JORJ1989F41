@@ -19,11 +19,12 @@ vec3 atmo(vec3 d,vec3 s,float alt,float bM,out vec3 Tr){ vec3 o=vec3(0,Re+alt,0)
 `;
 const FS = ATM + /* glsl */`
 varying vec2 vUv; uniform vec3 uS; uniform float uAlt,uBM,uCov,uBase,uThick,uSeed,uCirrus,uStorm; uniform vec3 uE; uniform sampler3D uN3; uniform sampler2D uN2;
-float cov(vec2 p){ float a=textureLod(uN2,p/19000.+uSeed,0.).r*.62+textureLod(uN2,p/6400.-uSeed*1.7,0.).r*.38; return smoothstep(1.-uCov,1.-uCov+.42,a); }
+float cov(vec2 p){ float a=textureLod(uN2,p/31000.+uSeed,1.).r*.52+textureLod(uN2,p/11500.-uSeed*1.7,2.5).r*.37+textureLod(uN2,p/4300.+uSeed*.7,4.).g*.11; float k=uCov*1.38; return smoothstep(1.-k,1.-k+.32,a); }
 float cd(vec3 p,float hi){ float h=(p.y-uBase)/uThick; if(h<0.||h>1.)return 0.; float c=cov(p.xz); if(c<=.01)return 0.;
-  float top=mix(.25,1.,c); float g=smoothstep(0.,.07,h)*smoothstep(top,top*.45,h);
-  float n=textureLod(uN3,p/3900.+uSeed,0.).r; float d=clamp((n*g-(1.-c*.88))/(c*.88+.001)*1.35+(n-.5)*.22*g,0.,1.); if(d<=0.)return 0.;
-  if(hi>.5){ float e=textureLod(uN3,p/860.+uSeed*2.,0.).g*.55+textureLod(uN3,p/310.,0.).g*.30+textureLod(uN3,p/120.,0.).g*.15; float er=mix(.62,.38,h); d=clamp((d-(1.-e)*er)/(1.-er),0.,1.);} return d*g; }
+  // a flat base, a body that swells upward, and edges eaten into cauliflower
+  float top=mix(.16,1.,c*c); float g=smoothstep(0.,.045,h)*smoothstep(top,top*.30,h);
+  float n=textureLod(uN3,p*vec3(1.,1.1,1.)/4700.+uSeed,0.).r*.72+textureLod(uN3,p/1500.-uSeed,0.).r*.28; float d=clamp((n*g-(1.-c*.92))/(c*.92+.001)*1.6+(n-.5)*.24*g,0.,1.); if(d<=0.)return 0.;
+  if(hi>.5){ float e=textureLod(uN3,p/980.+uSeed*2.,0.).g*.50+textureLod(uN3,p/330.,0.).g*.30+textureLod(uN3,p/115.,0.).g*.20; float er=mix(.34,.46,smoothstep(.05,.5,h))*(1.-.55*d); d=clamp((d-(1.-e)*er)/(1.-er),0.,1.);} return d*g; }
 void main(){ float az=(vUv.x-.5)*2.*PI, el=vUv.y*vUv.y*(PI*.5+.12)-.12; vec3 d=vec3(cos(az)*cos(el),sin(el),sin(az)*cos(el)); vec3 Tr; vec3 E=uE;
   vec3 L=atmo(d,uS,uAlt,uBM,Tr)*E;
   vec3 sunC=ext(odTo(vec3(0,Re+uAlt+2000.,0),uS,24),uBM)*E; float gap=uStorm*smoothstep(.35,.98,dot(normalize(d.xz+1e-4),normalize(uS.xz)));
@@ -38,7 +39,7 @@ void main(){ float az=(vUv.x-.5)*2.*PI, el=vUv.y*vUv.y*(PI*.5+.12)-.12; vec3 d=v
       float pf=mix((1.-.36)/(4.*PI*pow(1.36-1.2*mu,1.5)),(1.-.04)/(4.*PI*pow(1.04+.4*mu,1.5)),.42);
       for(int i=0;i<N;i++){ float t=t0+(float(i)+j)*ds; vec3 q=o+d*t; vec3 p=vec3(q.x,length(q)-Re,q.z); float r=cd(p,1.); if(r>.002){ float od=0.; float st=60.; vec3 lp=p; for(int k=0;k<6;k++){ lp+=uS*st; od+=cd(lp,k<2?1.:0.)*st; st*=1.7; }
           float sig=.030*r; float hh=(p.y-uBase)/uThick; float be=max(exp(-od*.034),.62*exp(-od*.0085)); float pw=1.-exp(-r*8.-.35);
-          vec3 li=sunC*be*pf*3.3*pw+amb*(.45+.75*hh)*.95; float a2=exp(-sig*ds); S+=T*(1.-a2)*li; wsum+=T*(1.-a2); dist+=T*(1.-a2)*t; T*=a2; if(T<.01)break; } }
+          vec3 li=sunC*be*pf*3.3*pw+amb*(.60+.62*hh)*.95; float a2=exp(-sig*ds); S+=T*(1.-a2)*li; wsum+=T*(1.-a2); dist+=T*(1.-a2)*t; T*=a2; if(T<.01)break; } }
       if(wsum>.001){ dist/=wsum; float f=exp(-dist/42000.); float al=(1.-T); vec3 col=S/max(al,1e-3); col=mix(L*1.05,col,f); L=mix(L,col,al*smoothstep(.0,.035,d.y)); } } }
   if(uStorm>0.){ float g=mix(dot(L,vec3(.3,.55,.15)),dot(sunC,vec3(.3,.55,.15))*.032+.5,.93); vec2 cp=d.xz/(max(d.y,0.)+.16); float b=textureLod(uN2,cp*.21+uSeed,0.).r*.5+textureLod(uN2,cp*.63-uSeed,0.).g*.3+textureLod(uN2,cp*1.7,0.).b*.2; vec3 lid=mix(vec3(.50,.58,.70),vec3(.86,.93,1.02),smoothstep(.25,.75,b))*g*mix(.50,.30,smoothstep(0.,.6,d.y)); float open=gap*smoothstep(.20,.02,d.y+(b-.5)*.10); L=mix(L,mix(lid,L*1.15+sunC*.018,open),uStorm); }
   gl_FragColor=vec4(max(L,0.),1.); }`;
