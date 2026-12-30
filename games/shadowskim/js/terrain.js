@@ -27,7 +27,7 @@ uniform vec3 cRock,cRock2,cStain; uniform vec4 uStyle; // stain, ledge plants, m
 float gAo,gSh=1.;
 vec4 rk(sampler2DArray t,vec2 u,float l,vec2 a,vec2 b){ return textureGrad(t,vec3(u,l),a,b); }
 void rock(vec3 p,vec3 N,float d,vec3 dx,vec3 dy,out vec3 al,out vec3 nr,out float ht){
-  vec3 Ng=cross(dx,dy); float gl=length(Ng); Ng=gl>1e-12?Ng/gl:N; if(dot(Ng,N)<0.)Ng=-Ng; vec3 w=pow(abs(normalize(mix(N,Ng,.75))),vec3(5.)); w.y*=1.3; w/=w.x+w.y+w.z; vec4 big=texture(uN2,p.xz/610.); float bl=textureLod(uN2,p.xz/1900.,5.).r; vec3 q=p; q.y+=p.x*.07-p.z*.04;
+  vec3 Ng=cross(dx,dy); float gl=length(Ng); Ng=gl>1e-12?Ng/gl:N; if(dot(Ng,N)<0.)Ng=-Ng; vec3 rg=texture(uN2,vec2(p.x+p.z,p.y*1.2)/21.).rgb*.6+texture(uN2,vec2(p.x-p.z,p.y)/6.1).gbr*.4-.5; vec3 w=pow(abs(normalize(mix(N,Ng,.55)+rg*vec3(.95,.35,.95))),vec3(5.)); /* ragged joins between the three projections, not straight ones along the mesh */ w.y*=1.3; w/=w.x+w.y+w.z; vec4 big=texture(uN2,p.xz/610.); float bl=textureLod(uN2,p.xz/1900.,5.).r; vec3 q=p; q.y+=p.x*.07-p.z*.04;
   float wn=1.-smoothstep(28.,110.,d), wm=1.-smoothstep(420.,1500.,d); vec3 g=vec3(0); float tn=1.,ao=1.,wr=.5; ht=.5;
   // one tile rarely repeats: every patch of wall reads the rock from a different place
   float pn=texture(uN2,vec2(p.x+p.z,p.y*1.3)/410.).r*7.; float pi=floor(pn),pf=smoothstep(.46,.54,fract(pn)); vec2 o1=fract(vec2(.37,.61)*pi),o2=fract(vec2(.37,.61)*(pi+1.));
@@ -139,7 +139,9 @@ vec3 waterCol(vec3 p,vec3 V,float d,float depth,float vis,float sv){ vec2 u=p.xz
   float sf=0.; if(depth<5.&&d<1800.){ float q=depth+(texture(uN2,u/33.).r-.5)*2.2; float ph=q*1.7+t*.55+texture(uN2,u/90.).g*7.; float li=pow(.5+.5*sin(ph),7.)*smoothstep(4.6,.6,q); float br=texture(uN2,u/7.5+t*vec2(.010,-.014)).r*.55+texture(uN2,u/2.3-t*.02).g*.45; sf=max(li*smoothstep(.40,.62,br+li*.10),smoothstep(.75,.0,depth)*smoothstep(.35,.6,br)); sf*=1.-smoothstep(700.,1800.,d); if(ws<2.)sf*=.4; } float fo=sat(max(cap*.85,sf)); return mix(c,vec3(.78,.82,.84)*L_*.95,fo*.88); }
 ` + SPECIAL + /* glsl */`
 void main(){ vec3 p=vP; float wz=wl(p.xz); vec3 em=vec3(0); float d=distance(uEye,p); vec3 V=(uEye-p)/d; vec3 dx=dFdx(p),dy=dFdy(p); { float t0,a; if(seaRay(-V,d,t0,a)&&a>.992){ gl_FragColor=vec4(seaCol(-V,t0),1.); return; } }
-  vec4 nf=info(p.xz); vec3 N=normalize(vec3(nf.x,sqrt(max(1.-nf.x*nf.x-nf.y*nf.y,.0016)),nf.y)); float hb=ground(p.xz); float s=length(N.xz)/N.y;
+  vec4 nf=info(p.xz); { float s0=length(nf.xy); // on a wall one map cell covers many metres of height, so read it from a wandering place: no straight seams, no stair-stepped shadow edges
+    if(s0>.62){ vec2 wq=(texture(uN2,vec2(p.x+p.z,p.y*1.1)/29.).rg+texture(uN2,vec2(p.x-p.z,p.y*1.2)/8.3).gb-1.)*3.4; nf=mix(nf,info(p.xz+wq),smoothstep(.62,.80,s0)); } }
+  vec3 N=normalize(vec3(nf.x,sqrt(max(1.-nf.x*nf.x-nf.y*nf.y,.0016)),nf.y)); float hb=ground(p.xz); float s=length(N.xz)/N.y;
   vec2 lw=lvw(p.xz); float inN=1.-lw.x; vec3 m=vec3(0); vec4 n1=texture(uN2,p.xz/900.),n2=texture(uN2,p.xz/140.+.3); vec4 n3=texture(uN2,p.xz/31.);
   if(inN>0.)m=texture(uMask,p.xz/uHS.x+.5).rgb; if(inN<1.){ float tl=uLv.x+(n1.r-.5)*420.; vec3 o=vec3(smoothstep(tl+140.,tl-140.,p.y)*smoothstep(1.55,1.05,s)*smoothstep(uFarW,uFarW+.13,n1.g*.6+n2.r*.4),smoothstep(.45,.62,s)*smoothstep(1.,.8,s)*n2.r*smoothstep(uLv.x-500.,uLv.x,p.y),0.); m=mix(o,m,inN); }
   float rd=1.; if(inN>.5)rd=texture(uRoad,p.xz/uHS.x+.5).r*16.; else rd=16.;
