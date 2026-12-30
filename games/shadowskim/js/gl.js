@@ -25,14 +25,25 @@ float hash12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); re
 void bsw(vec2 uv,float N,out vec4 c,out vec2 w){ vec2 p=uv*N-.5,i=floor(p),f=p-i,f2=f*f,f3=f2*f;
   vec2 w0=(1.-3.*f+3.*f2-f3)/6., w1=(4.-6.*f2+3.*f3)/6., w3=f3/6., g0=w0+w1, g1=1.-g0;
   c=vec4((i-.5+w1/g0)/N,(i+1.5+w3/g1)/N); w=g1; }
+#ifdef NOFL
+// phones that cannot blend between height samples in hardware do it here
+vec4 cub(float f){ float g=f*f,h=g*f; return vec4(1.-3.*f+3.*g-h,4.-6.*g+3.*h,1.+3.*f+3.*g-3.*h,h)/6.; }
+float tl(sampler2D t,vec2 uv,float N){ vec2 p=uv*N-.5,i=floor(p),f=p-i; ivec2 a=clamp(ivec2(i),ivec2(0),ivec2(int(N)-1)),b=min(a+1,ivec2(int(N)-1)); return mix(mix(texelFetch(t,a,0).r,texelFetch(t,ivec2(b.x,a.y),0).r,f.x),mix(texelFetch(t,ivec2(a.x,b.y),0).r,texelFetch(t,b,0).r,f.x),f.y); }
+float tla(sampler2DArray t,vec2 uv,float l,float N){ vec2 p=uv*N-.5,i=floor(p),f=p-i; int L=int(l+.5); ivec2 a=clamp(ivec2(i),ivec2(0),ivec2(int(N)-1)),b=min(a+1,ivec2(int(N)-1)); return mix(mix(texelFetch(t,ivec3(a,L),0).r,texelFetch(t,ivec3(b.x,a.y,L),0).r,f.x),mix(texelFetch(t,ivec3(a.x,b.y,L),0).r,texelFetch(t,ivec3(b,L),0).r,f.x),f.y); }
+float bs(sampler2D t,vec2 uv,float N){ vec2 p=uv*N-.5,i=floor(p); vec4 a=cub(p.x-i.x),b=cub(p.y-i.y); float s=0.; ivec2 q=ivec2(i)-1,m=ivec2(int(N)-1); for(int y=0;y<4;y++)for(int x=0;x<4;x++)s+=a[x]*b[y]*texelFetch(t,clamp(q+ivec2(x,y),ivec2(0),m),0).r; return s; }
+float bsa(sampler2DArray t,vec2 uv,float l,float N){ vec2 p=uv*N-.5,i=floor(p); vec4 a=cub(p.x-i.x),b=cub(p.y-i.y); float s=0.; int L=int(l+.5); ivec2 q=ivec2(i)-1,m=ivec2(int(N)-1); for(int y=0;y<4;y++)for(int x=0;x<4;x++)s+=a[x]*b[y]*texelFetch(t,ivec3(clamp(q+ivec2(x,y),ivec2(0),m),L),0).r; return s; }
+#else
+#define tl(t,uv,N) textureLod(t,uv,0.).r
+#define tla(t,uv,l,N) textureLod(t,vec3(uv,l),0.).r
 float bs(sampler2D t,vec2 uv,float N){ vec4 c; vec2 w; bsw(uv,N,c,w);
   return mix(mix(textureLod(t,c.xy,0.).r,textureLod(t,c.zy,0.).r,w.x),mix(textureLod(t,c.xw,0.).r,textureLod(t,c.zw,0.).r,w.x),w.y); }
 float bsa(sampler2DArray t,vec2 uv,float l,float N){ vec4 c; vec2 w; bsw(uv,N,c,w);
   return mix(mix(textureLod(t,vec3(c.xy,l),0.).r,textureLod(t,vec3(c.zy,l),0.).r,w.x),mix(textureLod(t,vec3(c.xw,l),0.).r,textureLod(t,vec3(c.zw,l),0.).r,w.x),w.y); }
+#endif
 vec2 lvw(vec2 p){ float e=max(abs(p.x),abs(p.y)); return vec2(smoothstep(.93,.985,e/(uHS.x*.5)),smoothstep(.93,.985,e/(uHS.y*.5))); }
 float ground(vec2 p){ vec2 w=lvw(p); float a=0.; if(w.x<1.)a=bs(uHN,p/uHS.x+.5,2048.); if(w.x<=0.)return a;
   float b=0.; if(w.y<1.)b=bsa(uHF,p/uHS.y+.5,0.,1024.); if(w.y>0.)b=mix(b,bsa(uHF,p/uHS.z+.5,1.,1024.),w.y); return mix(a,b,w.x); }
-float groundQ(vec2 p){ vec2 w=lvw(p); return w.x<.5?textureLod(uHN,p/uHS.x+.5,0.).r:w.y<.5?textureLod(uHF,vec3(p/uHS.y+.5,0.),0.).r:textureLod(uHF,vec3(p/uHS.z+.5,1.),0.).r; }
+float groundQ(vec2 p){ vec2 w=lvw(p); return w.x<.5?tl(uHN,p/uHS.x+.5,2048.):w.y<.5?tla(uHF,p/uHS.y+.5,0.,1024.):tla(uHF,p/uHS.z+.5,1.,1024.); }
 // nx, nz, shadow edge height above ground, sky visibility
 vec4 info(vec2 p){ vec2 w=lvw(p); vec4 a=vec4(0); if(w.x<1.)a=texture(uNN,p/uHS.x+.5); if(w.x<=0.)return a;
   vec4 b=vec4(0); if(w.y<1.)b=texture(uNF,vec3(p/uHS.y+.5,0.)); if(w.y>0.)b=mix(b,texture(uNF,vec3(p/uHS.z+.5,1.)),w.y); return mix(a,b,w.x); }
@@ -87,8 +98,11 @@ vec3 T3(vec2 u,float l){ return texture(uAlb,vec3(u,l)).rgb*2.; }
 vec3 N3(vec2 u,float l){ vec3 t=texture(uNrm,vec3(u,l)).rgb; return vec3(t.xy*2.-1.,t.z); }
 `;
 
+// set before anything is drawn, when the graphics chip cannot filter exact height maps
+export const CHIP = { nofl: false };
+const head = () => (CHIP.nofl ? '#define NOFL 1\n' : '') + COMMON;
 export function mat(vs, fs, uniforms = {}, opt = {}) {
-  return new THREE.ShaderMaterial({ vertexShader: COMMON + vs, fragmentShader: COMMON + fs, uniforms: { ...G, ...uniforms }, ...opt });
+  return new THREE.ShaderMaterial({ vertexShader: head() + vs, fragmentShader: head() + fs, uniforms: { ...G, ...uniforms }, ...opt });
 }
 
 // Full-screen pass helper
@@ -98,5 +112,5 @@ const cam = new THREE.Camera(); const scn = new THREE.Scene(); const mesh = new 
 export const FSV = 'varying vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,1.,1.); }';
 export function pass(renderer, material, target, layer = 0) { mesh.material = material; renderer.setRenderTarget(target, layer); renderer.render(scn, cam); }
 export function pmat(fs, uniforms = {}, common = false, opt = {}) {
-  return new THREE.ShaderMaterial({ vertexShader: FSV, fragmentShader: (common ? COMMON : 'precision highp float; precision highp sampler2D; precision highp sampler2DArray; precision highp sampler3D;\n') + fs, uniforms: common ? { ...G, ...uniforms } : uniforms, depthTest: false, depthWrite: false, ...opt });
+  return new THREE.ShaderMaterial({ vertexShader: FSV, fragmentShader: (common ? head() : 'precision highp float; precision highp sampler2D; precision highp sampler2DArray; precision highp sampler3D;\n') + fs, uniforms: common ? { ...G, ...uniforms } : uniforms, depthTest: false, depthWrite: false, ...opt });
 }

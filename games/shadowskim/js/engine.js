@@ -1,6 +1,6 @@
 // Puts one place on screen: loads it, lights it, and draws every frame.
 import * as THREE from '../lib/three.module.min.js';
-import { G } from './gl.js';
+import { G, CHIP } from './gl.js';
 import { Sky, skyDome } from './sky.js';
 import { TerrainGfx } from './terrain.js';
 import { Forest } from './forest.js';
@@ -22,7 +22,7 @@ export class Engine {
   constructor(canvas, qname) {
     this.canvas = canvas; this.r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: !!window.__keep });
     const r = this.r; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = false; r.shadowMap.enabled = false; r.setPixelRatio(1);
-    const gl = r.getContext(); if (!gl.getExtension('EXT_color_buffer_float')) gl.getExtension('EXT_color_buffer_half_float'); this.floatLinear = !!gl.getExtension('OES_texture_float_linear');
+    const gl = r.getContext(); if (!gl.getExtension('EXT_color_buffer_float')) gl.getExtension('EXT_color_buffer_half_float'); CHIP.nofl = !gl.getExtension('OES_texture_float_linear'); CHIP.half = !gl.getExtension('EXT_color_buffer_float');
     this.setQuality(qname); this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(72, 16 / 9, 0.12, 90000); this.scene.matrixWorldAutoUpdate = true;
     this.post = new Post(r); this.scale = 1; this.time = 0; this.dome = skyDome(); this.scene.add(this.dome); this.casters = new THREE.Scene();
     this.shCam = [new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 7000), new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 7000)]; this.shR = [130, 640]; this.shC = [null, null]; this.shSet = null;

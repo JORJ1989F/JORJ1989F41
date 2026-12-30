@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-<script src="../shared/screen.js" data-game="shadowskim"></script>
+<head><script src="../shared/screen.js" data-game="shadowskim"></script>
 <meta charset="utf-8">
 <title>Shadowskim</title>
 <meta name="claude:search" content="Shadowskim is a realistic 3D wingsuit flying simulator that runs in the browser. Fly 105 maps with 20 launch points each, from Dolomite towers and Norwegian fjords to red canyons, sea cliffs and volcanoes. Skim the rock, then open the parachute and land. Eight flight types, six cameras, rewind, replay, controller and touch support. Similar to a BASE jumping, proximity flying or flight sim game.">
@@ -101,6 +100,8 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 8px;t
 #stick{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border:2px solid rgba(255,255,255,.5)}#stick i{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px;background:var(--sign)}
 #pads{position:absolute;right:14px;bottom:128px;display:none;flex-direction:column;gap:9px;align-items:flex-end;pointer-events:auto;text-shadow:none}#pads div{display:flex;gap:9px}#pads button{min-width:78px;min-height:52px;padding:0 12px;border:0;background:rgba(255,203,5,.92);color:var(--ink);font-weight:700}#pads button.k{background:rgba(12,14,16,.7);color:#fff}
 .touch #pads{display:flex}.touch .br{bottom:26px}.touch #prof{width:130px}
+@media(max-width:640px){.touch #tip{left:12px;right:12px;bottom:auto;top:25%;transform:none;max-width:none;font-size:15px}.touch .br{display:none}.touch #fuel{left:auto;right:14px;bottom:34px;transform:none;width:150px}.touch #tele{gap:12px;font-size:13px}.touch #tele b{font-size:17px}.touch #near{bottom:auto;top:44%}.touch #chain{top:22%}.touch #land.out span{max-width:92px;white-space:normal}}
+@media(max-height:480px){.touch #tip{bottom:auto;top:23%;font-size:15px}.touch .br{display:none}.touch #pads{bottom:44px;gap:6px}.touch #pads button{min-height:42px;min-width:70px}.touch #fuel{bottom:22px}}
 .boxed{position:absolute;inset:0;display:grid;place-items:center;padding:14px;z-index:5;background:rgba(6,8,10,.30)}
 .sheet{width:min(560px,100%);max-height:100%;overflow:auto;background:rgba(13,16,19,.93);padding:clamp(16px,2.4vw,28px)}.sheet h2{margin:0;font-size:clamp(26px,3.4vw,36px);line-height:1.08}.sheet p{margin:6px 0 0;color:#d5dade}
 .medal{display:flex;align-items:center;gap:16px;margin:16px 0;padding:12px 16px;background:#262c31}.medal i{flex:none;width:52px;height:52px;background:#454d54}.medal.g i{background:#ffcb05}.medal.v i{background:#d5dbe0}.medal.b i{background:#c07a3f}.medal b{display:block;font-size:30px;line-height:1.05}.medal span{font-size:15px;color:#d5dade}
@@ -129,7 +130,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 8px;t
 <div class="boxed" id="resBox" hidden><div class="sheet" id="res"></div></div>
 <div id="padbar" hidden></div>
 <div id="load"><h1>Shadowskim</h1><div class="bar" role="progressbar" aria-label="Loading"><i></i></div><p id="ltxt">Loading</p><p style="font-size:13px">Produced by Jack Orville Rose Jr 2026</p></div>
-<div id="stamp">Last updated Dec 29, 2026, 11:15 PM</div>
+<div id="stamp">Last updated Dec 29, 2026, 11:57 PM</div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

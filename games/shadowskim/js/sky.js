@@ -1,6 +1,6 @@
 // Atmosphere, sun colour and ray-marched clouds, painted once per flight into a sky map.
 import * as THREE from '../lib/three.module.min.js';
-import { G, mat, pass, pmat } from './gl.js';
+import { G, CHIP, mat, pass, pmat } from './gl.js';
 
 const ATM = /* glsl */`
 #define PI 3.14159265
@@ -49,7 +49,7 @@ export class Sky {
     this.rt = new THREE.WebGLRenderTarget(2048, 1024, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, wrapS: THREE.RepeatWrapping, depthBuffer: false });
     this.m = pmat(FS, { uS: G.uSun, uAlt: { value: 0 }, uBM: { value: 4e-6 }, uCov: { value: 0.4 }, uBase: { value: 1600 }, uThick: { value: 1300 }, uSeed: { value: 0.3 }, uCirrus: { value: 1 }, uStorm: { value: 0 }, uE: { value: new THREE.Vector3(20, 20, 20) }, uN3: { value: n3 }, uN2: G.uN2 });
     this.sm = pmat(SUNFS, { uS: G.uSun, uE: this.m.uniforms.uE, uAlt: this.m.uniforms.uAlt, uBM: this.m.uniforms.uBM });
-    this.srt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: false });
+    this.srt = new THREE.WebGLRenderTarget(1, 1, { type: CHIP.half ? THREE.HalfFloatType : THREE.FloatType, depthBuffer: false });
     r.initRenderTarget(this.rt); G.uSky.value = this.rt.texture;
   }
   async bake(p, tick) {
@@ -59,7 +59,7 @@ export class Sky {
       if (i === N - 1) this.rt.texture.generateMipmaps = true;
       this.rt.scissorTest = true; this.rt.scissor.set(i * W, 0, W, 1024); pass(this.r, this.m, this.rt); if (tick) await tick(i / N);
     }
-    pass(this.r, this.sm, this.srt); const b = new Float32Array(4); this.r.readRenderTargetPixels(this.srt, 0, 0, 1, 1, b);
+    pass(this.r, this.sm, this.srt); let b = CHIP.half ? new Uint16Array(4) : new Float32Array(4); this.r.readRenderTargetPixels(this.srt, 0, 0, 1, 1, b); if (CHIP.half) b = [...b].map(v => THREE.DataUtils.fromHalfFloat(v));
     const k = p.sun ?? 1; G.uSunC.value.set(b[0] * k, b[1] * k, b[2] * k); this.r.setRenderTarget(null);
   }
 }

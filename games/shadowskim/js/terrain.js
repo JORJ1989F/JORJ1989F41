@@ -1,11 +1,11 @@
 // The ground: height maps, baked sun shadows, level-of-detail mesh, and all rock, grass, scree, snow and water shading.
 import * as THREE from '../lib/three.module.min.js';
-import { G, TEXLIB, mat, pass, pmat } from './gl.js';
+import { G, TEXLIB, CHIP, mat, pass, pmat } from './gl.js';
 import { NEAR_N, FAR_N, Bounds } from './world.js';
 
 const PRE = /* glsl */`
 varying vec2 vUv; uniform float uLay; uniform vec2 uExt;
-float hq(vec2 p){ float e=max(abs(p.x),abs(p.y)); if(uLay<.5&&e<uHS.x*.49)return textureLod(uHN,p/uHS.x+.5,0.).r; if(uLay<1.5&&e<uHS.y*.49)return textureLod(uHF,vec3(p/uHS.y+.5,0.),0.).r; return textureLod(uHF,vec3(p/uHS.z+.5,1.),0.).r; }
+float hq(vec2 p){ float e=max(abs(p.x),abs(p.y)); if(uLay<.5&&e<uHS.x*.49)return tl(uHN,p/uHS.x+.5,2048.); if(uLay<1.5&&e<uHS.y*.49)return tla(uHF,p/uHS.y+.5,0.,1024.); return tla(uHF,p/uHS.z+.5,1.,1024.); }
 void main(){ vec2 p=(vUv-.5)*uExt.x; float s=uExt.y; float h=uLay<.5?bs(uHN,vUv,2048.):bsa(uHF,vUv,uLay-1.,1024.);
   float a=uLay<.5?bs(uHN,vUv+vec2(1./2048.,0),2048.)-bs(uHN,vUv-vec2(1./2048.,0),2048.):bsa(uHF,vUv+vec2(1./1024.,0),uLay-1.,1024.)-bsa(uHF,vUv-vec2(1./1024.,0),uLay-1.,1024.);
   float b=uLay<.5?bs(uHN,vUv+vec2(0,1./2048.),2048.)-bs(uHN,vUv-vec2(0,1./2048.),2048.):bsa(uHF,vUv+vec2(0,1./1024.),uLay-1.,1024.)-bsa(uHF,vUv-vec2(0,1./1024.),uLay-1.,1024.);
@@ -140,10 +140,10 @@ void main(){ vec3 p=vP; float d=distance(uEye,p); vec3 V=(uEye-p)/d; vec3 dx=dFd
 export class TerrainGfx {
   constructor(renderer, T, place, tex, q) {
     this.r = renderer; this.T = T; this.bounds = new Bounds(T); this.grid = 32; this.K = q.lod;
-    const ft = (d, n) => { const t = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+    const ft = (d, n) => { const t = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.FloatType); t.minFilter = t.magFilter = CHIP.nofl ? THREE.NearestFilter : THREE.LinearFilter; t.needsUpdate = true; return t; };
     this.hn = ft(T.near, NEAR_N);
     const two = new Float32Array(FAR_N * FAR_N * 2); two.set(T.mid); two.set(T.far, FAR_N * FAR_N);
-    this.hf = new THREE.DataArrayTexture(two, FAR_N, FAR_N, 2); Object.assign(this.hf, { format: THREE.RedFormat, type: THREE.FloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true });
+    this.hf = new THREE.DataArrayTexture(two, FAR_N, FAR_N, 2); Object.assign(this.hf, { format: THREE.RedFormat, type: THREE.FloatType, minFilter: CHIP.nofl ? THREE.NearestFilter : THREE.LinearFilter, magFilter: CHIP.nofl ? THREE.NearestFilter : THREE.LinearFilter, needsUpdate: true });
     G.uHN.value = this.hn; G.uHF.value = this.hf; G.uHS.value.set(T.E0, T.E1, T.E2, 0); G.uWater.value = T.water;
     const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false, anisotropy: 4 };
     this.nn = new THREE.WebGLRenderTarget(NEAR_N, NEAR_N, o); this.nf = new THREE.WebGLArrayRenderTarget(FAR_N, FAR_N, 2, o); renderer.initRenderTarget(this.nn); renderer.initRenderTarget(this.nf);
