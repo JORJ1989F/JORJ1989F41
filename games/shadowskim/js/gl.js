@@ -10,13 +10,14 @@ export const G = {
   uShA: { value: null }, uShB: { value: null }, uMA: { value: new THREE.Matrix4() }, uMB: { value: new THREE.Matrix4() },
   uShOn: { value: 0 }, uPS: { value: null }, uPX: { value: V3(1, 0, 0) }, uPY: { value: V3(0, 1, 0) },
   uPP: { value: [V3(0, -1e6, 0), V3(0, -1e6, 0), V3(0, -1e6, 0), V3(0, -1e6, 0)] },
-  uCloudS: { value: new THREE.Vector4(1 / 5200, 0.5, 0, 0) }, uAlb: { value: null }, uNrm: { value: null }, uRN: { value: null }, uRC: { value: null }, uAmb: { value: 1.12 },
+  uCloudS: { value: new THREE.Vector4(1 / 5200, 0.5, 0, 0) }, uAlb: { value: null }, uNrm: { value: null }, uRN: { value: null }, uRC: { value: null }, uAmb: { value: 1.42 },
+  uSea: { value: new THREE.Vector4(0, 100, 0, 1) }, uSeaA: { value: 1 }, uNight: { value: 0 }, uFlash: { value: 0 }, uLava: { value: 0 },
   uEye: { value: V3(0, 0, 0) }, uWind: { value: new THREE.Vector2(1, 0) }, uSunVis: { value: 1 },
 };
 
 export const COMMON = /* glsl */`
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray; precision highp sampler3D; precision highp sampler2DShadow;
-uniform float uTime, uWater, uShOn, uAmb; uniform vec3 uSun, uSunC, uHazeC, uPX, uPY, uEye; uniform vec4 uAir, uHS, uCloudS; uniform vec2 uWind;
+uniform float uTime, uWater, uShOn, uAmb, uNight, uFlash, uSeaA; uniform vec4 uSea; uniform vec3 uSun, uSunC, uHazeC, uPX, uPY, uEye; uniform vec4 uAir, uHS, uCloudS; uniform vec2 uWind;
 uniform sampler2D uSky, uHN, uNN, uN2, uPS; uniform sampler2DArray uHF, uNF; uniform sampler2DShadow uShA, uShB; uniform mat4 uMA, uMB; uniform vec3 uPP[4];
 #define PI 3.14159265
 #define sat(x) clamp(x,0.,1.)
@@ -41,13 +42,33 @@ vec3 sky(vec3 d,float l){ return textureLod(uSky,skyUV(d),l).rgb; }
 float airI(float y0,float dy,float d,float H){ float k=dy/H; return exp(-(y0)/H)*(abs(k*d)<1e-3?d:(1.-exp(-k*d))/k); }
 vec4 air(vec3 wp){ // rgb: light scattered in, a: used for transmittance luminance
   return vec4(0); }
-vec3 applyAir(vec3 c,vec3 wp){ vec3 v=wp-uEye; float d=length(v); vec3 r=v/max(d,1e-3);
+vec3 haze(vec3 c,vec3 r,float d){
   float iM=airI(max(uEye.y-uAir.y,-200.),r.y,d,uAir.z)*uAir.x, iR=airI(uEye.y,r.y,d,8200.)*uAir.w;
-  vec3 bR=vec3(5.8,13.5,33.1)*1e-6*iR, od=bR+iM; vec3 T=exp(-od);
+  vec3 bR=vec3(6.6,13.2,27.)*1e-6*iR, od=bR+iM; vec3 T=exp(-od);
   vec3 hd=normalize(vec3(r.x,max(r.y,.015)*.6+.02,r.z)); vec3 hz=sky(hd,4.5);
   float mu=dot(r,uSun); float fw=.75+.9*pow(sat(mu*.5+.5),6.);
-  vec3 S=(hz*mix(vec3(.62,.82,1.12),uHazeC*fw,vec3(iM/(iM+bR.g+1e-5)))); return c*T+S*(1.-T); }
-float cloudShade(vec2 p,float y){ vec2 q=p+uSun.xz/max(uSun.y,.15)*(3600.-y); float n=texture(uN2,q*uCloudS.x+uCloudS.zw).r*.72+texture(uN2,q*uCloudS.x*3.1-uCloudS.zw).r*.28; return mix(1.,.38,smoothstep(uCloudS.y+.04,uCloudS.y+.18,n)); }
+  vec3 S=(hz*mix(vec3(.72,.86,1.04),uHazeC*fw,vec3(iM/(iM+bR.g+1e-5)))); return c*T+S*(1.-T); }
+// a sheet of cloud lying in the valleys: seen from above it is a white sea with the peaks standing out of it
+// big slow swells carry the shape; smaller billows only bend the light, so the edge stays smooth at a low angle
+float seaL(vec2 p){ vec2 w=uTime*vec2(.0009,.0005); return uSea.x+((textureLod(uN2,p/8200.+w*.4,2.).r-.5)*230.+(textureLod(uN2,p/3700.-w,3.).g-.5)*90.)*uSeaA; }
+#define SN(S,o,ch) textureLod(uN2,(o)/S,max(log2(cut*512./S),0.)).ch
+float seaD(vec2 p,float cut){ vec2 w=uTime*vec2(1.7,1.); vec2 q=p+(textureLod(uN2,p/2600.+w*.0005,5.).gb-.5)*420.; float b=SN(2700.,q-w*1.5,g),c=SN(1050.,q+w,r),e=SN(410.,q-w*.7,b),f=SN(170.,p+w*.4,g); f=abs(f*2.-1.); b=smoothstep(.12,.88,b); c=smoothstep(.1,.9,c); e=mix(abs(e*2.-1.),e,.5); return (b*185.+c*92.*(.35+b)+e*46.*(.4+c)+f*16.-165.)*uSeaA; }
+float seaH(vec2 p,float cut){ return seaL(p)+seaD(p,cut); }
+bool seaRay(vec3 r,float d,out float t0,out float a){ t0=0.; a=0.; if(uSea.z<=0.)return false; float B=uSea.x-uSea.y,y=uEye.y,t1=d; float He=y<uSea.x+240.&&y>B?seaH(uEye.xz,12.):uSea.x-1e3;
+  if(y<He&&y>B)t1=r.y<-1e-4?(B-y)/r.y:r.y>1e-4?(He-y)/r.y:1e6; else if(y<=B){ if(r.y<1e-4)return false; t0=(B-y)/r.y; t1=(uSea.x-y)/r.y; }
+  else { if(r.y>-2e-4)return false; t0=max(0.,(uSea.x-y)/r.y); for(int i=0;i<4;i++)t0=max(0.,mix(t0,(mix(seaL((uEye+r*t0).xz),uSea.x,smoothstep(6e3,3e4,t0))-y)/r.y,.8)); float g=sat(-r.y*1.6-.02)*smoothstep(9e3,2e3,t0); if(g>.01){ float t=t0; for(int i=0;i<3;i++)t=mix(t,t0-seaD((uEye+r*t).xz,max(60.,t0*.03))*g/max(-r.y,.12),.7); t0=max(0.,t); } t1=(B-y)/r.y; }
+  float path=min(d,t1)-t0; if(path<=0.)return false; vec2 hp=(uEye+r*t0).xz; float cv=smoothstep(.18,.42,textureLod(uN2,hp/9400.+.37,3.).b*.7+textureLod(uN2,hp/2300.+uTime*.0004,2.5).r*.3); a=1.-exp(-path*uSea.z*mix(.10,1.,cv)); return a>.003; }
+vec3 seaCol(vec3 r,float t0){ float B=uSea.x-uSea.y,y=uEye.y; vec3 p=uEye+r*t0,k; vec3 up=sky(vec3(0,1,0),7.),am=mix(vec3(dot(up,vec3(.25,.55,.2))),up,.5)*uAmb*.85; float mu=dot(r,uSun);
+  if(y<=B)k=am*.36+uSunC*.012*max(uSun.y,.1); else if(t0<=0.)k=am*.62+uSunC*.055*max(uSun.y,.2)*(1.+2.*pow(sat(mu),6.))*smoothstep(-uSea.y,10.,y-uSea.x);
+  else { float L=max(46.,t0*.016),e=L; float h=seaH(p.xz,L); vec3 g=vec3(h-seaH(p.xz+vec2(e,0),L),0.,h-seaH(p.xz+vec2(0,e),L))/e; vec3 nb=normalize(vec3(g.x*1.25,1.,g.z*1.25)); float nl=dot(nb,uSun); vec2 sd=normalize(uSun.xz); float te=uSun.y/max(length(uSun.xz),.1); float sh=smoothstep(34.,-26.,seaH(p.xz+sd*120.,L)-h-te*120.)*smoothstep(60.,-30.,seaL(p.xz+sd*420.)-seaL(p.xz)-te*420.+30.);
+    float cut=max(4.,t0*.005),c2=cut; float fn=1.-smoothstep(900.,5200.,t0); vec2 w=uTime*vec2(1.7,1.); 
+    #define SF(o) (abs(SN(170.,(o)+w*.4,g)*2.-1.)*13.+abs(SN(74.,(o)-w*.8,r)*2.-1.)*8.+SN(33.,(o)+w*.5,b)*4.)
+    float f0=c2>40.?0.:SF(p.xz),fl=0.; if(fn>0.)fl=clamp((f0-SF(p.xz+sd*max(9.,c2*1.6)))/max(9.,c2*1.6),-1.,1.)*fn; float lt=pow(sat(nl*.60+.40),1.5)*mix(.56,1.,sh)*(1.+fl*.55); float cr=smoothstep(-40.,70.,h-uSea.x);
+    k=uSunC/PI*lt*.74+am*mix(.72,1.,cr)*(.8+.2*nb.y)*(1.+fl*.12)+uSunC*.06*pow(sat(mu),9.)*(1.-sat(nl)); }
+  return haze(k*(1.+uFlash*3.),r,t0); }
+vec3 cloudSea(vec3 c,vec3 r,float d){ float t0,a; return seaRay(r,d,t0,a)?mix(c,seaCol(r,t0),a):c; }
+vec3 applyAir(vec3 c,vec3 wp){ vec3 v=wp-uEye; float d=length(v); vec3 r=v/max(d,1e-3); return cloudSea(haze(c,r,d),r,d); }
+float cloudShade(vec2 p,float y){ vec2 q=p+uSun.xz/max(uSun.y,.15)*(3600.-y); float n=texture(uN2,q*uCloudS.x+uCloudS.zw).r*.72+texture(uN2,q*uCloudS.x*3.1-uCloudS.zw).r*.28; float s=mix(1.,.38,smoothstep(uCloudS.y+.04,uCloudS.y+.18,n)); if(uSea.z>0.)s*=mix(1.,uSea.w,smoothstep(uSea.x-10.,uSea.x-110.,y)); return s; }
 float pcf(sampler2DShadow s,vec3 c,float t){ float v=0.; v+=texture(s,c); v+=texture(s,c+vec3(t,t*.5,0)); v+=texture(s,c+vec3(-t*.5,t,0)); v+=texture(s,c+vec3(-t,-t*.5,0)); v+=texture(s,c+vec3(t*.5,-t,0)); return v*.2; }
 float treeShade(vec3 p,vec3 n){ if(uShOn<.5)return 1.; vec3 q=p+n*.25; vec3 a=(uMA*vec4(q,1.)).xyz; vec2 e=abs(a.xy-.5); float m=max(e.x,e.y);
   if(m<.49&&a.z<1.){ float v=pcf(uShA,vec3(a.xy,a.z-.0006),1./2048.); return mix(v,1.,smoothstep(.44,.49,m)*0.); }
@@ -56,7 +77,7 @@ float pilotShade(vec3 p){ float s=1.; for(int i=0;i<4;i++){ vec3 d=p-uPP[i]; flo
   float l=log2(max(t*.0093/3.6*256.,1.)); float a=textureLod(uPS,(clamp(q+.5,.02,.98)+vec2(i&1,i>>1))*.5,l).r; s*=1.-a*.93*(1.-smoothstep(120.,420.,t)); } return s; }
 // sunlight reaching a point that may be above the ground
 float sunBig(vec3 p){ vec4 a=infoL(p.xz); float up=p.y-groundQ(p.xz); return smoothstep(2.+up*.01,-2.-up*.01,a.z-up); }
-vec3 ambient(vec3 n){ vec3 a=sky(normalize(vec3(n.x,max(n.y,.05)+.25,n.z)),7.); a=mix(vec3(dot(a,vec3(.25,.55,.2))),a,.55); return a*uAmb; }
+vec3 ambient(vec3 n){ vec3 a=sky(normalize(vec3(n.x,max(n.y,.05)+.25,n.z)),7.); a=mix(vec3(dot(a,vec3(.25,.55,.2)))*vec3(1.04,1.,.95),a,.42); return a*uAmb*(1.+uFlash*5.); }
 `;
 
 // Ground textures: each layer is stored grey-centred so places can tint it.

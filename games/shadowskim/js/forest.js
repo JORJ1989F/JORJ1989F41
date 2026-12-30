@@ -142,6 +142,11 @@ export class Forest {
     for (let j = Math.max(0, Math.floor((z - rad - off) / C)); j <= Math.min(M - 1, Math.floor((z + rad - off) / C)); j++) for (let i = Math.max(0, Math.floor((x - rad - off) / C)); i <= Math.min(M - 1, Math.floor((x + rad - off) / C)); i++) { const k = j * M + i, a = start[k], c = Math.min(start[k + 1] - a, cap - n); if (c > 0) { arr.set(data.subarray(a * 4, (a + c) * 4), n * 4); n += c; } }
     this.sha.instanceCount = n; this.sha.attributes.aT.needsUpdate = true;
   }
+  // the nearest trunk to a point, if its branches reach there
+  at(p) {
+    const { M, C, off, data, start } = this, i = Math.floor((p.x - off) / C), j = Math.floor((p.z - off) / C); if (i < 0 || j < 0 || i >= M || j >= M || p.y > this.top[j * M + i] + 1) return null; let best = 9, r = null;
+    for (let k = start[j * M + i]; k < start[j * M + i + 1]; k++) { const o = k * 4, w = data[o + 3], h = Math.floor(w / 4) / 8, s = Math.floor(w % 4), dy = p.y - data[o + 1]; if (dy < -1 || dy > h) continue; const d = Math.hypot(p.x - data[o], p.z - data[o + 2]), reach = (s < 2 ? .15 * h * (1 - dy / h) : .24 * h) + .5; if (d < reach && d < best) { best = d; r = { x: data[o], y: data[o + 1], z: data[o + 2], h, s }; } } return r;
+  }
   // does a small sphere touch a tree? returns the tree height or 0
   hit(p, rad) {
     const { M, C, off, data, start } = this, i = Math.floor((p.x - off) / C), j = Math.floor((p.z - off) / C); if (i < 0 || j < 0 || i >= M || j >= M) return 0; if (p.y > this.top[j * M + i] + 1) return 0;

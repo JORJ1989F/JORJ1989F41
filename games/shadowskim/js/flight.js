@@ -12,16 +12,18 @@ export const SUITS = [
 const n1 = (x) => { const i = Math.floor(x), f = x - i, h = v => { const s = Math.sin(v * 127.1) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; }; const u = f * f * (3 - 2 * f); return h(i) * (1 - u) + h(i + 1) * u; };
 
 export class Flyer {
-  constructor(T, suit, opt = {}) { this.T = T; this.suit = suit; this.assist = opt.assist ?? 1; this.wind = opt.wind || 0; this.wdir = opt.wdir || [0.8, 0.6]; this.rough = opt.rough ?? 1; this.reset(); }
+  constructor(T, suit, opt = {}) { this.T = T; this.suit = suit; this.assist = opt.assist ?? 1; this.wind = opt.wind || 0; this.wdir = opt.wdir || [0.8, 0.6]; this.rough = opt.rough ?? 1; this.fun = opt.fun ? 1 : 0; this.reset(); }
   reset() {
     const m = this.T.meta; this.p = { x: m.ex[0], y: this.T.exitY + 1.0, z: m.ex[2] }; this.v = { x: 0, y: 0, z: 0 }; this.dir = { x: m.dir[0], z: m.dir[1] }; this.phase = 'stand'; this.t = 0; this.pt = 0;
     this.alpha = 8 * D; this.bank = 0; this.fill = 0.3; this.tuck = 0; this.brake = 0; this.s = { x: -m.dir[1], y: 0, z: m.dir[0] }; // right-hand side
-    this.d = { x: m.dir[0], y: 0, z: m.dir[1] }; this.g = 1; this.stall = 0; this.dist = 0; this.maxV = 0; this.speed = 0; this.open = 0; this.flare = 1; this.tog = [0, 0]; this.yaw = Math.atan2(m.dir[0], m.dir[1]); this.swing = 0; this.pitchV = 0; this.rollCmd = 0; this.pitchCmd = 0; this.land = null; this.buffet = 0; this.turnRate = 0;
+    this.d = { x: m.dir[0], y: 0, z: m.dir[1] }; this.g = 1; this.stall = 0; this.dist = 0; this.maxV = 0; this.speed = 0; this.open = 0; this.flare = 1; this.tog = [0, 0]; this.yaw = Math.atan2(m.dir[0], m.dir[1]); this.swing = 0; this.pitchV = 0; this.rollCmd = 0; this.pitchCmd = 0; this.land = null; this.buffet = 0; this.turnRate = 0; this.fuel = 0.55; this.boost = 0; this.tr = null; this.spinR = 0; this.spinP = 0; this.curl = 0; this.lift = 0;
   }
   jump() { if (this.phase !== 'stand') return; this.phase = 'fly'; this.pt = 0; this.v = { x: this.dir.x * 5, y: 1.2, z: this.dir.z * 5 }; }
   // start already in the air, for tests and wingmen
   launch(p, v) { Object.assign(this.p, p); Object.assign(this.v, v); this.phase = 'fly'; this.fill = 1; this.pt = 5; }
   pull() { if (this.phase !== 'fly' || this.pt < 1.5) return false; this.phase = 'open'; this.pt = 0; this.open = 0; this.yaw = Math.atan2(this.v.x, this.v.z); return true; }
+  // barrel rolls and flips: L, R, F, B. The body turns, the line hardly moves.
+  trick(k) { if (this.phase !== 'fly' || this.pt < 2.2 || this.tr) return false; const T = k === 'L' || k === 'R' ? 0.72 : 0.95; this.tr = { k, t: 0, T }; if (k === 'B') this.v.y += 5.5; if (k === 'F') { this.v.x *= 1.05; this.v.z *= 1.05; } return true; }
   gust(out) { const t = this.t, p = this.p, k = this.rough * (0.35 + this.wind * 0.16); out[0] = this.wdir[0] * this.wind + k * n1(p.x * 0.016 + t * 0.31) + k * 0.6 * n1(p.z * 0.05 + 40 + t); out[1] = k * 0.9 * n1(p.z * 0.018 + 9 + t * 0.27) + k * 0.5 * n1(p.x * 0.06 + 70 + t * 1.1); out[2] = this.wdir[1] * this.wind + k * n1(p.y * 0.02 + 20 + t * 0.23); return out; }
   step(dt, c) { // c: pitch -1 dive .. +1 pull, roll -1 left .. +1 right, tuck, brake
     const N = Math.max(1, Math.ceil(dt / 0.012)), h = dt / N; for (let i = 0; i < N; i++) { this.t += h; this.pt += h; if (this.phase === 'fly') this.fly(h, c); else if (this.phase === 'open' || this.phase === 'canopy') this.canopy(h, c); }
@@ -32,20 +34,22 @@ export class Flyer {
     let sx = -d.z, sz = d.x; const hl = Math.hypot(sx, sz); const s = this.s; const k = ss(0.04, 0.3, hl); if (hl > 1e-4) { sx /= hl; sz /= hl; } const q0 = s.x * d.x + s.y * d.y + s.z * d.z; s.x -= d.x * q0; s.y -= d.y * q0; s.z -= d.z * q0; s.x = lerp(s.x, sx, k); s.y = lerp(s.y, 0, k); s.z = lerp(s.z, sz, k); const sl = Math.hypot(s.x, s.y, s.z) + 1e-9; s.x /= sl; s.y /= sl; s.z /= sl;
     const ux = s.y * d.z - s.z * d.y, uy = s.z * d.x - s.x * d.z, uz = s.x * d.y - s.y * d.x;
     const rho = 1.225 * Math.exp(-p.y / 9200), qd = 0.5 * rho * V * V; const auth = clamp(qd / 620, 0.12, 1.25);
+    const F = this.fun; const want = F && c.boost && this.fuel > 0.004 && this.pt > 1.6 ? 1 : 0; this.boost += (want - this.boost) * Math.min(1, h * (want ? 7 : 4)); if (want) this.fuel = Math.max(0, this.fuel - h / 3.4);
+    if (this.tr) { const q = this.tr; q.t += h; const u = Math.min(1, q.t / q.T), e = u * u * (3 - 2 * u), side = q.k === 'L' ? -1 : q.k === 'R' ? 1 : 0; this.spinR = side * e * 2 * Math.PI; this.spinP = side ? 0 : (q.k === 'F' ? 1 : -1) * e * 2 * Math.PI; this.curl = Math.sin(Math.PI * u); if (side) { const a = side * 64 * Math.sin(2 * Math.PI * u) * h; v.x += s.x * a; v.y += s.y * a; v.z += s.z * a; } if (u >= 1) { this.tr = null; this.spinR = this.spinP = this.curl = 0; } }
     // suit fills with air in the first seconds
     this.fill += (ss(9, 25, V) * 0.72 + 0.28 - this.fill) * h * 3; this.tuck += ((c.tuck || 0) - this.tuck) * h * 5; this.brake += ((c.brake || 0) - this.brake) * h * 6;
-    this.pitchCmd += (clamp(c.pitch, -1, 1) - this.pitchCmd) * Math.min(1, h * 9); this.rollCmd += (clamp(c.roll, -1, 1) - this.rollCmd) * Math.min(1, h * 9); const P = this.pitchCmd, R = this.rollCmd;
+    this.pitchCmd += (clamp(c.pitch, -1, 1) - this.pitchCmd) * Math.min(1, h * (F ? 13 : 9)); this.rollCmd += (clamp(c.roll, -1, 1) - this.rollCmd) * Math.min(1, h * (F ? 13 : 9)); const P = this.pitchCmd, R = this.rollCmd;
     const trim = 13.2 * D; let al = P >= 0 ? lerp(trim, 35 * D, P * P * 0.45 + P * 0.55) : lerp(trim, 1.6 * D, -P);
     if (this.assist > 0) { const cb = Math.max(0.32, Math.cos(this.bank)); al += this.assist * trim * 0.55 * (1 / cb - 1) * (P > -0.3 ? 1 : 0.3); if (this.assist >= 1) al = Math.min(al, 30.5 * D); }
     if (this.avoid) al = Math.max(al, lerp(trim, 29 * D, this.avoid));
-    this.alpha += (al - this.alpha) * Math.min(1, h * 4.6 * auth); const a = this.alpha;
-    const rr = 128 * D * S.roll * clamp(auth, 0.25, 1.1) * (1 + 0.15 * this.tuck);
-    if (this.assist > 0) { const bt = R * 74 * D; let e = bt - this.bank; this.bank += clamp(e * 3.4 * S.roll, -rr, rr) * h; } else { this.bank += R * rr * h; if (Math.abs(this.bank) > Math.PI) this.bank -= Math.sign(this.bank) * 2 * Math.PI; }
+    this.alpha += (al - this.alpha) * Math.min(1, h * (F ? 7.2 : 4.6) * auth); const a = this.alpha;
+    const rr = 128 * D * S.roll * clamp(auth, 0.25, 1.1) * (1 + 0.15 * this.tuck) * (F ? 1.5 : 1);
+    if (this.assist > 0) { const bt = R * (F ? 80 : 74) * D; let e = bt - this.bank; this.bank += clamp(e * (F ? 4.9 : 3.4) * S.roll, -rr, rr) * h; } else { this.bank += R * rr * h; if (Math.abs(this.bank) > Math.PI) this.bank -= Math.sign(this.bank) * 2 * Math.PI; }
     // lift and drag
     const as = 30.8 * D; let cl = S.clA * a; const lin = S.clA * as; if (a > as) cl = lin * lerp(1, 0.62, ss(as, as + 11 * D, a)); this.stall = ss(as - 1.5 * D, as + 5 * D, a) + ss(20, 13, V) * (this.pt > 4 ? 1 : 0); this.buffet = clamp(this.stall, 0, 1); if (this.stall > 0.4 && this.assist < 1) this.bank += Math.sin(this.t * 7.3) * h * 1.6 * this.stall;
-    const area = S.area * this.fill * (1 - 0.34 * this.tuck); const cd = S.cd0 * (1 + 0.55 * (1 - this.fill)) * (1 + 0.12 * this.tuck) + S.k * cl * cl + 0.24 * this.brake + 0.35 * ss(as, as + 12 * D, a); cl *= 1 - 0.18 * this.brake;
+    const area = S.area * this.fill * (1 - 0.34 * this.tuck); const cd = S.cd0 * (F ? 0.93 : 1) * (1 + 0.55 * (1 - this.fill)) * (1 + 0.12 * this.tuck) + S.k * (F ? 0.86 : 1) * cl * cl + 0.24 * this.brake + 0.35 * ss(as, as + 12 * D, a); cl *= 1 - 0.18 * this.brake;
     const L = qd * area * cl / S.mass, Dg = qd * area * cd / S.mass, cb = Math.cos(this.bank), sb = Math.sin(this.bank);
-    const fx = L * (cb * ux + sb * s.x) - Dg * d.x, fy = L * (cb * uy + sb * s.y) - Dg * d.y, fz = L * (cb * uz + sb * s.z) - Dg * d.z; this.g = lerp(this.g, Math.hypot(fx, fy, fz) / 9.81, Math.min(1, h * 12));
+    const sk = F ? 1.22 : 1, bo = this.boost * 25 * clamp((118 - V) / 40, 0, 1), up = this.lift; const fx = L * (cb * ux + sb * sk * s.x) - (Dg - bo) * d.x, fy = L * (cb * uy + sb * s.y) - (Dg - bo) * d.y + up + this.boost * 2.4, fz = L * (cb * uz + sb * sk * s.z) - (Dg - bo) * d.z; this.g = lerp(this.g, Math.hypot(fx, fy, fz) / 9.81, Math.min(1, h * 12));
     const y0 = Math.atan2(v.x, v.z); v.x += fx * h; v.y += (fy - 9.81) * h; v.z += fz * h; p.x += v.x * h; p.y += v.y * h; p.z += v.z * h; let dy = Math.atan2(v.x, v.z) - y0; if (dy > Math.PI) dy -= 6.28318; if (dy < -Math.PI) dy += 6.28318; this.turnRate = dy / h;
     this.dist += Math.hypot(v.x, v.z) * h; this.speed = Math.hypot(v.x, v.y, v.z); this.air = V; if (this.speed > this.maxV) this.maxV = this.speed; this.LD = L / Math.max(Dg, 1e-3); this.gr = v.y < -0.5 ? Math.hypot(v.x, v.z) / -v.y : 9.9;
   }
@@ -73,7 +77,7 @@ export class Auto {
   control(dt) {
     const { f, line, c } = this, p = f.p, v = f.v; const [s, e] = line.near(p, this.s); this.s = s; this.e = e; const hv = Math.hypot(v.x, v.z), look = clamp(hv * 1.25, 26, 95); const A = line.at(s + look), B = line.at(s + look + 14); const tx = B.x - A.x, tz = B.z - A.z, tl = Math.hypot(tx, tz) || 1; const gx = A.x - tz / tl * this.off, gz = A.z + tx / tl * this.off;
     // heading error, positive = target is to the right
-    const dx = gx - p.x, dz = gz - p.z, dl = Math.hypot(dx, dz) || 1; const cr = (v.x * dz - v.z * dx) / (Math.max(hv, 1) * dl), dt2 = (v.x * dx + v.z * dz); let ang = Math.atan2(cr, dt2 / (Math.max(hv, 1) * dl)); const need = 2 * Math.sin(ang) * hv * hv / dl; const bank = Math.atan2(need, 9.0); c.roll = clamp(bank / (74 * D), -1, 1);
+    const dx = gx - p.x, dz = gz - p.z, dl = Math.hypot(dx, dz) || 1; const cr = (v.x * dz - v.z * dx) / (Math.max(hv, 1) * dl), dt2 = (v.x * dx + v.z * dz); let ang = Math.atan2(cr, dt2 / (Math.max(hv, 1) * dl)); const need = 2 * Math.sin(ang) * hv * hv / dl; const bank = Math.atan2(need, f.fun ? 11 : 9.0); c.roll = clamp(bank / ((f.fun ? 80 : 74) * D), -1, 1);
     // height: hold a clearance above the ground ahead
     let target; if (this.track) target = this.track(s + look); else { let g = -1e9; for (let q = 0.15; q <= 1.01; q += 0.17) { const L = line.at(s + look * q * 1.25); const y = (line.alt ? f.T.top(L.x - tz / tl * this.off, L.z + tx / tl * this.off) : f.T.h(L.x - tz / tl * this.off, L.z + tx / tl * this.off)) + this.clear + this.up; const lin = y + (1 - q) * 0; if (q > 0.8 || y > p.y + v.y * (look * q * 1.25) / Math.max(hv, 8) + 1) g = Math.max(g, y - 0 * lin); } target = line.alt ? Math.max(g, line.at(s + look).y + this.up) : g; }
     const gam = Math.atan2(v.y, Math.max(hv, 1)), des = Math.atan2(target - p.y, look); const err = des - gam; const lim = f.speed < 34 ? -0.05 : 1; const P = clamp(err * 3.6 + 0.02, -1, 1); c.pitch = Math.min(P, lim + (f.speed > 50 ? 0 : 0)); c.tuck = err < -0.35 && f.speed < 70 ? 0.6 : 0; c.brake = f.speed > 74 ? clamp((f.speed - 74) / 12, 0, 1) : 0; if (f.phase === 'fly' && f.pt < 2.2) { c.pitch = -0.4; c.tuck = 0; } return c;

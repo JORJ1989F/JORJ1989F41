@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script src="../shared/screen.js" data-game="shadowskim"></script>
+<head>
+<script src="../shared/screen.js" data-game="shadowskim"></script>
 <meta charset="utf-8">
 <title>Shadowskim</title>
-<meta name="claude:search" content="Shadowskim is a realistic 3D wingsuit flying simulator that runs in the browser. Fly 105 maps with 20 launch points each, from Dolomite towers and Norwegian fjords to red canyons, sea cliffs and volcanoes. Skim the rock, then open the parachute and land. Six flight types, six cameras, rewind, replay, controller and touch support. Similar to a BASE jumping, proximity flying or flight sim game.">
+<meta name="claude:search" content="Shadowskim is a realistic 3D wingsuit flying simulator that runs in the browser. Fly 105 maps with 20 launch points each, from Dolomite towers and Norwegian fjords to red canyons, sea cliffs and volcanoes. Skim the rock, then open the parachute and land. Eight flight types, six cameras, rewind, replay, controller and touch support. Similar to a BASE jumping, proximity flying or flight sim game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="img/icon.png">
 <meta name="author" content="Produced by Jack Orville Rose Jr 2026">
@@ -87,12 +88,16 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 8px;t
 #spd{font-weight:700;font-size:clamp(46px,6.4vw,84px);line-height:.92;letter-spacing:-.03em;font-variant-numeric:tabular-nums}#spd small{font-size:.26em;letter-spacing:0;margin-left:.25em}
 #tele{display:flex;gap:18px;margin-top:6px;font-size:15px;font-variant-numeric:tabular-nums}#tele b{display:block;font-size:20px;line-height:1.1}
 #prof{display:block;width:clamp(150px,20vw,270px);height:auto}
-#near{position:absolute;left:50%;bottom:13%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .15s}#near b{display:block;font-size:44px;line-height:1;font-variant-numeric:tabular-nums}#near i{display:block;height:6px;width:180px;margin:7px auto 0;background:rgba(0,0,0,.45)}#near i u{display:block;height:100%;width:0;margin:auto;background:var(--sign)}
+#near{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .15s}#near b{display:block;font-size:44px;line-height:1;font-variant-numeric:tabular-nums}#near i{display:block;height:6px;width:180px;margin:7px auto 0;background:rgba(0,0,0,.45)}#near i u{display:block;height:100%;width:0;margin:auto;background:var(--sign)}
 #msg{position:absolute;left:50%;top:21%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .25s;width:90%}#msg.on{opacity:1}#msg b{display:block;font-size:clamp(28px,4vw,46px);line-height:1.05}#msg span{font-size:18px}
 #tip{position:absolute;left:50%;bottom:27%;transform:translateX(-50%);padding:9px 16px;background:var(--sign);color:var(--ink);text-shadow:none;font-weight:700;font-size:17px;max-width:min(560px,90%);text-align:center}#tip kbd{background:var(--ink);color:#fff;margin:0 2px}#tip.warn{background:var(--blaze);color:#fff}
 #slot,#mark{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;left:0;top:0;--c:#fff;background:linear-gradient(var(--c),var(--c)) 0 0/16px 3px,linear-gradient(var(--c),var(--c)) 0 0/3px 16px,linear-gradient(var(--c),var(--c)) 100% 0/16px 3px,linear-gradient(var(--c),var(--c)) 100% 0/3px 16px,linear-gradient(var(--c),var(--c)) 0 100%/16px 3px,linear-gradient(var(--c),var(--c)) 0 100%/3px 16px,linear-gradient(var(--c),var(--c)) 100% 100%/16px 3px,linear-gradient(var(--c),var(--c)) 100% 100%/3px 16px;background-repeat:no-repeat;filter:drop-shadow(0 0 2px #000)}#slot.in{--c:#ffcb05}#mark span,#slot span{position:absolute;top:100%;left:50%;transform:translateX(-50%);font-size:14px;font-weight:700;white-space:nowrap}
 #land,#ringp{position:absolute;left:0;top:0;width:0;height:0}#land i,#ringp i{position:absolute;left:-13px;top:-13px;width:26px;height:26px;background:var(--sign);clip-path:polygon(50% 0,100% 78%,50% 58%,0 78%)}#land:not(.out) i{top:-34px}#land span{position:absolute;left:0;bottom:40px;transform:translateX(-50%);white-space:nowrap;background:var(--sign);color:var(--ink);font-weight:700;font-size:14px;padding:2px 8px;text-shadow:none}#land.out span{bottom:18px}#ringp i{background:#ff6a1f;width:34px;height:34px;left:-17px;top:-17px}
 #pop{position:absolute;left:50%;top:33%;transform:translateX(-50%);text-align:center;opacity:0}#pop b{display:block;font-size:40px;line-height:1;color:var(--sign);font-variant-numeric:tabular-nums}#pop span{font-size:17px;font-weight:700}#pop.on{animation:pop .95s ease-out}@keyframes pop{0%{opacity:0;transform:translate(-50%,16px) scale(.7)}14%{opacity:1;transform:translate(-50%,0) scale(1.08)}30%{transform:translate(-50%,0) scale(1)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-26px)}}
+#fuel{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);width:min(300px,38vw);text-align:center;font-weight:700;font-size:14px}#fuel div{height:12px;background:rgba(0,0,0,.5);margin-top:4px;border:2px solid rgba(255,255,255,.85)}#fuel u{display:block;height:100%;width:50%;background:linear-gradient(90deg,#ff8a1f,var(--sign));text-decoration:none}#fuel.on u{background:linear-gradient(90deg,#fff,#5fe0ff)}#fuel.on{transform:translateX(-50%) scale(1.05)}#fuel.low u{background:var(--blaze)}#scuff{display:flex;justify-content:center;gap:5px;margin-top:6px}#scuff i{width:16px;height:6px;background:#fff;box-shadow:0 0 2px #000}#scuff i.x{background:var(--blaze);opacity:.75}
+#chain{position:absolute;right:clamp(12px,2vw,28px);top:31%;text-align:right}#chain b{display:block;font-size:clamp(40px,5.4vw,70px);line-height:.9;color:var(--sign);font-variant-numeric:tabular-nums}#chain span{font-size:15px;font-weight:700}#chain i{display:block;width:110px;height:7px;background:rgba(0,0,0,.5);margin:6px 0 0 auto}#chain u{display:block;height:100%;background:var(--sign);margin-left:auto}
+#wreck{position:absolute;left:clamp(12px,2vw,28px);bottom:42%;text-align:left}#wreck i{display:block;font-style:normal;font-weight:700;font-size:16px}#wreck b{display:block;font-size:clamp(44px,6vw,80px);line-height:.95;font-variant-numeric:tabular-nums}#wreck span{font-size:18px;font-weight:700;color:var(--sign)}
+@media(min-width:900px){#resBox.side{justify-items:end;padding-right:3vw;background:linear-gradient(270deg,rgba(6,8,10,.45),rgba(6,8,10,0) 60%)}#resBox.side .sheet{width:min(430px,100%)}}
 #stick{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border:2px solid rgba(255,255,255,.5)}#stick i{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px;background:var(--sign)}
 #pads{position:absolute;right:14px;bottom:128px;display:none;flex-direction:column;gap:9px;align-items:flex-end;pointer-events:auto;text-shadow:none}#pads div{display:flex;gap:9px}#pads button{min-width:78px;min-height:52px;padding:0 12px;border:0;background:rgba(255,203,5,.92);color:var(--ink);font-weight:700}#pads button.k{background:rgba(12,14,16,.7);color:#fff}
 .touch #pads{display:flex}.touch .br{bottom:26px}.touch #prof{width:130px}
@@ -111,17 +116,20 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 8px;t
  <div class="bl"><div id="spd"><span>0</span><small></small></div><div id="tele"><div>Above ground<b id="tA"></b></div><div>Glide<b id="tG"></b></div><div>G<b id="tL"></b></div></div></div>
  <div class="br"><canvas id="prof" width="540" height="190" aria-hidden="true"></canvas></div>
  <div id="near"><b></b><i><u></u></i></div>
+ <div id="fuel" hidden>Boost<div><u></u></div><span id="scuff"></span></div>
+ <div id="chain" hidden><span>Chain</span><b></b><i><u></u></i></div>
+ <div id="wreck" hidden><i>Tumble</i><b></b><span></span></div>
  <div id="pop" aria-hidden="true"></div><div id="ringp" hidden><i></i><span></span></div><div id="land" hidden><i></i><span></span></div><div id="mark" hidden><span></span></div><div id="slot" hidden><span></span></div>
  <div id="msg"><b></b><span></span></div>
  <div id="tip" hidden></div>
  <div id="stick" hidden><i></i></div>
- <div id="pads"><div><button class="k" data-a="view">View</button><button class="k" data-a="pause">Pause</button></div><div><button class="k" data-h="brake">Brake</button><button class="k" data-h="tuck">Tuck</button></div><button data-a="jump" id="pJump">Step off</button></div>
+ <div id="pads"><div><button class="k" data-a="view">View</button><button class="k" data-a="pause">Pause</button></div><div><button class="k" data-h="brake">Brake</button><button class="k" data-h="tuck">Tuck</button></div><div><button class="k" data-a="prev">Trick</button><button data-h="boost">Boost</button></div><button data-a="jump" id="pJump">Step off</button></div>
 </div>
 <div class="boxed" id="pauseBox" hidden><div class="sheet"><h2>Paused</h2><button class="bd" data-r="resume"><b>Keep flying</b></button><button class="bd" data-r="again"><b>Start over</b></button><button class="bd" data-r="how"><b>Controls</b></button><button class="bd" data-r="menu"><b>Main menu</b></button><div id="pHow"></div></div></div>
 <div class="boxed" id="resBox" hidden><div class="sheet" id="res"></div></div>
 <div id="padbar" hidden></div>
 <div id="load"><h1>Shadowskim</h1><div class="bar" role="progressbar" aria-label="Loading"><i></i></div><p id="ltxt">Loading</p><p style="font-size:13px">Produced by Jack Orville Rose Jr 2026</p></div>
-<div id="stamp">Last updated Dec 29, 2026, 8:18 PM</div>
+<div id="stamp">Last updated Dec 29, 2026, 11:15 PM</div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

@@ -1,5 +1,5 @@
 import { MORE } from './maps.js';
-// The five hand-made maps, then fifty more. Colours are linear light, heights are metres.
+// The five hand-made maps, then a hundred more. Colours are linear light, heights are metres.
 export const PLACES = [
   { id: 'couloir', fast: 262, drop: 1983, name: 'White Couloir', region: 'Dolomites, Italy', blurb: 'A slot in a limestone wall, a white gravel floor, then spruce forest and a village.',
     levels: [1950, 2280, 3500, 0], style: [0.5, 0.5, 0.12, 0.75], fields: 1, cultH: 1230,
@@ -23,6 +23,33 @@ export const PLACES = [
     trees: [0.12, 0.03, 0.85], treeH: [8, 17], roof: 2, haze: 6.5e-5, hazeH: 700, turb: 6e-6, cov: 0.4, base: 1500, thick: 1400, cirrus: 0.5, seed: 0.45, sun: { morning: [-118, 36], noon: [160, 50], evening: [66, 9.5] }, puffs: 14, wind: 2 },
   ...MORE,
 ];
-export const LIGHTS = [{ id: 'morning', name: 'Morning' }, { id: 'noon', name: 'Midday' }, { id: 'evening', name: 'Evening' }];
+export const LIGHTS = [
+  { id: 'best', name: 'Made for this map', sub: 'Each map in its best light' },
+  { id: 'sea', name: 'Above the clouds', sub: 'Dive through a white sea' },
+  { id: 'dawn', name: 'Misty dawn', sub: 'Low sun, fog in the valleys' },
+  { id: 'morning', name: 'Morning', sub: 'Clear and crisp' },
+  { id: 'noon', name: 'Midday', sub: 'High sun, bright color' },
+  { id: 'evening', name: 'Golden evening', sub: 'Long shadows' },
+  { id: 'sunset', name: 'Red sunset', sub: 'The rock burns' },
+  { id: 'storm', name: 'Thunderstorm', sub: 'Rain and lightning' },
+  { id: 'aurora', name: 'Northern lights', sub: 'Moonlight and stars' },
+];
+// which light shows each kind of map at its best
+const BEST = { 'Great valleys': ['sea', 'evening', 'dawn', 'aurora', 'sunset', 'sea', 'morning', 'storm'], 'Fjords and lakes': ['aurora', 'sea', 'dawn', 'evening', 'storm', 'sunset'], 'Single peaks': ['sea', 'sunset', 'aurora', 'evening', 'sea', 'dawn'], 'Rock towers': ['sunset', 'sea', 'evening', 'dawn', 'aurora'], 'Karst pillars': ['dawn', 'sea', 'evening', 'dawn', 'sunset'], 'Canyons and mesas': ['sunset', 'evening', 'storm', 'noon', 'sunset', 'dawn', 'aurora'], 'Sea cliffs': ['evening', 'sunset', 'storm', 'noon', 'dawn', 'aurora'], Volcanoes: ['sunset', 'dawn', 'storm', 'evening', 'aurora', 'sea'], 'Granite spires': ['sea', 'aurora', 'sunset', 'evening', 'storm'] };
+{ const n = {}, own = { couloir: 'evening', crack: 'dawn', road: 'sunset', summit: 'sea', arch: 'sea' }; for (const p of PLACES) { const g = p.group, l = BEST[g]; p.best = own[p.id] || l[(n[g] = (n[g] ?? -1) + 1) % l.length]; } }
+for (const id of ['firering', 'ashvalley']) { const p = PLACES.find(q => q.id === id); if (p) p.lava = 1; }
+export const lightOf = (place, light) => light === 'best' ? place.best : light;
+// sun: which side it stands on and its height. air, turb, cov, cirrus: haze and cloud. sea: top (0 landing, 1 ledge), thickness, density, light let through.
+// grade: shadow tint, highlight tint, colour, contrast
+export const SKIES = {
+  sea: { from: 'morning', el: 16, air: 0.75, cov: 0.55, cirrus: 1.3, sea: [0.50, 170, 0.013, 0.20, 0.42], exp: 1.34, haze: [1.07, 1.0, 0.94], grade: [[0.96, 1.0, 1.06], [1.03, 1.0, 0.96], 0.20, 0.14] },
+  dawn: { from: 'morning', el: 9, air: 1.15, turb: 1.5, cirrus: 1.4, sea: [0.11, 170, 0.0042, 0.78, 0.4], haze: [1.16, 0.97, 0.80], grade: [[0.98, 0.98, 1.05], [1.07, 1.0, 0.91], 0.34, 0.12] },
+  morning: { from: 'morning', air: 0.95, grade: [[0.99, 1.0, 1.03], [1.02, 1.0, 0.97], 0.32, 0.13] },
+  noon: { from: 'noon', air: 0.7, cov: -0.04, grade: [[1.0, 1.0, 1.01], [1.01, 1.0, 0.98], 0.42, 0.12] },
+  evening: { from: 'evening', el: 11, air: 1.05, turb: 1.7, cirrus: 1.2, haze: [1.18, 0.98, 0.76], grade: [[0.98, 0.97, 1.05], [1.08, 1.0, 0.88], 0.36, 0.14] },
+  sunset: { from: 'evening', el: 4.2, air: 0.9, turb: 1.6, cov: 0.08, cirrus: 1.9, haze: [1.30, 0.92, 0.72], amb: 1.15, grade: [[0.98, 0.93, 1.09], [1.12, 0.98, 0.84], 0.46, 0.14] },
+  storm: { from: 'noon', el: 24, air: 1.5, cov: 0.30, cirrus: 0, storm: 1, sun: 0.30, amb: 1.25, exp: 0.76, rain: 1, haze: [0.86, 0.95, 1.05], grade: [[0.94, 1.0, 1.05], [1.0, 1.01, 0.98], 0.10, 0.19] },
+  aurora: { from: 'evening', turn: 35, el: 27, air: 0.55, cov: -0.10, cirrus: 0.5, night: 1, sun: 2.4, ray: 0.55, amb: 1.7, exp: 0.72, grade: [[0.93, 1.03, 1.05], [1.0, 1.02, 1.0], 0.12, 0.15] },
+};
 // azimuth is measured from the flight direction (+z), positive to the pilot's left (+x)
-export function sunVec(place, light) { const [az, el] = place.sun[light].map(v => v * Math.PI / 180); return [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)]; }
+export function sunVec(place, light) { const k = SKIES[lightOf(place, light)]; let [az, el] = place.sun[k.from]; az = (az + (k.turn || 0)) * Math.PI / 180; el = (k.el ?? el) * Math.PI / 180; return [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)]; }

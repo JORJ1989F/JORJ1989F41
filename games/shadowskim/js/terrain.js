@@ -82,7 +82,7 @@ void main(){ vec2 g=position.xy; vec2 p=aNode.xy+g*aNode.z; float d=length(vec3(
   P.y=max(P.y,uWater); vP=P; vD=d; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`;
 
 const FS = ROCK + /* glsl */`
-varying vec3 vP; varying float vD; uniform sampler2D uMask,uRoad; uniform vec3 cGrass,cGrass2,cScree,cForest,cSoil; uniform vec4 uLv; uniform float uTreeR,uFields,uCultH; uniform vec4 uLZ;
+varying vec3 vP; varying float vD; uniform sampler2D uMask,uRoad; uniform vec3 cGrass,cGrass2,cScree,cForest,cSoil; uniform vec4 uLv; uniform float uTreeR,uFields,uCultH,uLava; uniform vec4 uLZ;
 vec3 waterCol(vec3 p,vec3 V,float d,float depth,float vis,float sv){ vec2 u=p.xz; float t=uTime; vec2 n=vec2(0); n+=(texture(uN2,u/23.+t*vec2(.013,.021)).rb-.5)*.55; n+=(texture(uN2,u/71.-t*vec2(.008,.004)).br-.5)*.5; n+=(texture(uN2,u.yx/7.3+t*vec2(.05,.03)).rb-.5)*.4*(1.-smoothstep(60.,400.,d)); n+=(texture(uN2,u/310.+t*.001).rg-.5)*.25;
   float str=mix(.17,.05,smoothstep(100.,2500.,d)); vec3 N=normalize(vec3(n.x*str,1.,n.y*str)); vec3 R=reflect(-V,N); R.y=abs(R.y)+.004; R=normalize(R); float F=.02+.98*pow(1.-max(dot(N,V),0.),5.); F=mix(F,F*.82,smoothstep(200.,3000.,d));
   vec3 rf=sky(R,2.); // the mountains mirrored in the water
@@ -90,7 +90,7 @@ vec3 waterCol(vec3 p,vec3 V,float d,float depth,float vis,float sv){ vec2 u=p.xz
   if(hit){ vec3 h=p+R*q; vec4 a=infoL(h.xz); vec3 Nn=normalize(vec3(a.x,sqrt(max(1.-a.x*a.x-a.y*a.y,.01)),a.y)); vec4 m=textureLod(uMask,h.xz/uHS.x+.5,2.); vec3 c=mix(mix(cGrass,cRock,smoothstep(.8,1.3,length(Nn.xz)/Nn.y)),cForest,m.r); float lt=max(dot(Nn,uSun),0.)*smoothstep(3.,-3.,a.z); c=c*(uSunC/PI*lt+sky(vec3(0,1,0),7.)*.7*a.w); rf=applyAir(c,h); }
   vec3 deep=vec3(.012,.05,.055)*(uSunC*.10*vis*max(uSun.y,0.)+sky(vec3(0,1,0),7.)*.9); vec3 shal=vec3(.10,.19,.14)*(uSunC*.18*vis+sky(vec3(0,1,0),7.)*.8); vec3 body=mix(shal,deep,1.-exp(-depth*.32));
   float sp=pow(max(dot(normalize(V+uSun),N),0.),mix(420.,90.,smoothstep(100.,3000.,d))); return mix(body,rf,F)+uSunC*sp*vis*mix(2.6,.8,smoothstep(100.,3000.,d))*F*6.; }
-void main(){ vec3 p=vP; float d=distance(uEye,p); vec3 V=(uEye-p)/d; vec3 dx=dFdx(p),dy=dFdy(p);
+void main(){ vec3 p=vP; float d=distance(uEye,p); vec3 V=(uEye-p)/d; vec3 dx=dFdx(p),dy=dFdy(p); { float t0,a; if(seaRay(-V,d,t0,a)&&a>.992){ gl_FragColor=vec4(seaCol(-V,t0),1.); return; } }
   vec4 nf=info(p.xz); vec3 N=normalize(vec3(nf.x,sqrt(max(1.-nf.x*nf.x-nf.y*nf.y,.0016)),nf.y)); float hb=ground(p.xz); float s=length(N.xz)/N.y;
   vec2 lw=lvw(p.xz); float inN=1.-lw.x; vec3 m=vec3(0); vec4 n1=texture(uN2,p.xz/900.),n2=texture(uN2,p.xz/140.+.3); vec4 n3=texture(uN2,p.xz/31.);
   if(inN>0.)m=texture(uMask,p.xz/uHS.x+.5).rgb; if(inN<1.){ float tl=uLv.x+(n1.r-.5)*420.; vec3 o=vec3(smoothstep(tl+140.,tl-140.,p.y)*smoothstep(1.55,1.05,s)*smoothstep(.14,.30,n1.g*.6+n2.r*.4),smoothstep(.45,.62,s)*smoothstep(1.,.8,s)*n2.r*smoothstep(uLv.x-500.,uLv.x,p.y),0.); m=mix(o,m,inN); }
@@ -133,6 +133,8 @@ void main(){ vec3 p=vP; float d=distance(uEye,p); vec3 V=(uEye-p)/d; vec3 dx=dFd
   vec3 c=al*(uSunC/PI*nl*gl*vis+am*cav+bounce); if(sn>.01){ c+=al*uSunC/PI*vis*sn*.10*(1.-nl); float gt=step(.9965,hash12(floor(u*14.)))*(1.-smoothstep(10.,60.,d)); c+=uSunC*gt*sn*vis*.6; }
   vec3 H=normalize(V+uSun); float a2=rough*rough; a2*=a2; float nh=max(dot(nr,H),0.); float D=a2/(PI*pow(nh*nh*(a2-1.)+1.,2.)); c+=uSunC*D*nl*vis*.04*.25/(max(dot(nr,V),.0)*.6+.4)*mix(.35,1.,wet);
   if(ff>0.||m.r>.1){ float tr=pow(sat(dot(-V,uSun)),4.); c+=al*uSunC*tr*.12*vis*fz; }
+  // lava: a dark crust that splits along glowing cracks on the low ground of a live volcano
+  if(uLava>0.&&inN>.3){ float fl=smoothstep(.62,.30,s)*smoothstep(95.,210.,distance(p.xz,uLZ.zw)+(n2.r-.5)*60.)*smoothstep(uCultH+190.,uCultH+30.,p.y+(n1.g-.5)*220.)*(1.-sn); if(fl>.01){ float lc=clamp(log2(max(d,60.)/60.),0.,6.); vec2 q=u+(textureLod(uN2,u/700.,3.).rg-.5)*190.; float w1=textureLod(uN2,q/760.+uTime*.0001,max(2.2,lc*.8)).r,w2=textureLod(uN2,q/290.-uTime*.0002,max(1.8,lc)).g,w3=texture(uN2,q/41.).b; float cr=min(abs(w1-.5)*7.,abs(w2-.52)*5.+.05)+(w3-.5)*.07; float pool=smoothstep(.56,.66,textureLod(uN2,u/1500.+.2,3.).b); float hot=smoothstep(.20,.0,cr)+pool*(.35+.65*smoothstep(.60,.40,w2)); hot=min(hot,1.15); float crust=smoothstep(.15,.75,fl); vec3 bs=vec3(.026,.023,.024)*(.5+1.1*w3)*(uSunC/PI*nl*vis+am*1.2); float pu=.82+.18*sin(uTime*.8+w1*30.); vec3 g=mix(vec3(.75,.035,.0),vec3(1.,.30,.025),smoothstep(.25,.95,hot)); g=mix(g,vec3(1.,.62,.16),smoothstep(1.02,1.15,hot)*.6); float lm=dot(uSunC,vec3(.333))*.16+dot(ambient(vec3(0.,1.,0.)),vec3(.333))*.9+.10; c=mix(c,bs,crust*.95); c+=(g*hot*hot*1.9+vec3(1.,.10,.01)*smoothstep(.75,.0,cr)*.10)*pu*lm*crust; } }
   gl_FragColor=vec4(applyAir(c,p),1.); }`;
 
 export class TerrainGfx {

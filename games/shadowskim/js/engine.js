@@ -6,9 +6,10 @@ import { TerrainGfx } from './terrain.js';
 import { Forest } from './forest.js';
 import { Post } from './post.js';
 import { loadShared, loadPlace, pick } from './load.js';
-import { sunVec } from './places.js';
+import { sunVec, lightOf, SKIES } from './places.js';
 import { Props } from './props.js';
 import { Cover } from './cover.js';
+import { Life } from './life.js';
 
 export const QUALITY = {
   low: { name: 'Light', lq: 1, lod: 3.2, disp: 0.8, tex: 512, rock: 1024, aniso: 2, card: 96, gap: 6.4, trees: 60000, near: 34, far: 1500, msaa: 2, shadow: 1024, cover: 0.3, maxPx: 2.1e6 },
@@ -37,20 +38,22 @@ export class Engine {
   async shared(prog) { if (this.lib) return; this.lib = await loadShared(this.q, prog); this.sky = new Sky(this.r, this.lib.n3); }
   async load(place, light, say) {
     const step = (t, f) => { say(t, f); return breathe(); }; await step('Loading rock and grass', 0.02); await this.shared(f => say('Loading rock and grass', 0.02 + f * 0.2));
-    const s = sunVec(place, light); G.uSun.value.set(...s).normalize(); const evening = light === 'evening';
+    const s = sunVec(place, light); G.uSun.value.set(...s).normalize(); const K = this.K = SKIES[lightOf(place, light)]; this.kind = lightOf(place, light);
     if (!this.pd || this.pd.id !== place.id) { this.unload(); const d = await loadPlace(place.id, f => say('Reading the mountain', 0.22 + f * 0.2)); d.id = place.id; d.T.woodH = place.treeH[1]; this.pd = d; await step('Shaping the ground', 0.44); this.place = place; this.T = d.T; this.tg = new TerrainGfx(this.r, d.T, place, { mask: d.maskTex, road: d.roadTex }, this.q); this.scene.add(this.tg.mesh); this.fresh = true; } else this.fresh = false;
-    G.uAir.value.set(place.haze * 1.55 * (light === 'morning' ? 1.35 : evening ? 1.25 : 1), d_base(this.T, place), place.hazeH, 2.5); G.uHazeC.value.set(...(evening ? [1.12, 0.98, 0.84] : [1, 1, 1.02])); G.uCloudS.value.set(1 / 5200, 0.66 - place.cov * 0.16, place.seed, place.seed * 0.7);
+    G.uAir.value.set(place.haze * 1.55 * K.air, d_base(this.T, place), place.hazeH, 1.55 * (K.ray || 1)); G.uHazeC.value.set(...(K.haze || [1, 1, 1.02])); G.uCloudS.value.set(1 / 5200, K.storm ? 0.9 : 0.66 - Math.min(0.62, place.cov + (K.cov || 0)) * 0.16, place.seed, place.seed * 0.7); G.uNight.value = K.night || 0; G.uFlash.value = 0; G.uAmb.value = 1.42 * (K.amb || 1); G.uLava.value = place.lava || 0; this.setSea();
     await step('Casting the mountain shadows', 0.5); await this.tg.precompute(breathe);
-    await step('Painting the sky', 0.6); await this.sky.bake({ alt: this.T.meta.ex[1] * 0.75, turb: place.turb * (evening ? 1.9 : 1), cov: place.cov, base: place.base, thick: place.thick, seed: place.seed, cirrus: place.cirrus }, f => { say('Painting the sky', 0.6 + f * 0.14); return breathe(); });
+    await step('Painting the sky', 0.6); await this.sky.bake({ alt: this.T.meta.ex[1] * 0.75, turb: place.turb * (K.turb || 1), cov: Math.max(0.08, place.cov + (K.cov || 0)), storm: K.storm, night: K.night, sun: K.sun, base: place.base, thick: place.thick, seed: place.seed, cirrus: place.cirrus * (K.cirrus ?? 1) }, f => { say('Painting the sky', 0.6 + f * 0.14); return breathe(); });
     if (this.fresh) {
       await step('Growing the forest', 0.75); this.forest = new Forest(this.r, this.lib, this.q); await this.forest.plant(this.T, place, this.pd.mask, f => { say('Growing the forest', 0.75 + f * 0.15); return breathe(); }); this.scene.add(this.forest.group); this.casters.add(this.forest.shaMesh); this.tg.uniforms.uTreeR.value = this.q.far;
-      await step('Building the village', 0.92); this.props = new Props(this, place, this.pd); this.scene.add(this.props.group); this.casters.add(this.props.cast); this.cover = new Cover(this, place); this.scene.add(this.cover.group);
+      await step('Building the village', 0.92); this.props = new Props(this, place, this.pd); this.scene.add(this.props.group); this.casters.add(this.props.cast); this.cover = new Cover(this, place); this.scene.add(this.cover.group); await step('Filling the rivers', 0.96); this.life = new Life(this, place, this.pd); this.scene.add(this.life.group);
     } else this.props.relight?.(light);
     this.shC = [null, null]; this.shSet = null; this.post.first = true; await step('Checking the wind', 0.98);
   }
-  unload() { if (!this.pd) return; this.scene.remove(this.tg.mesh, this.forest.group, this.props.group, this.cover.group); this.casters.remove(this.forest.shaMesh, this.props.cast); this.tg.dispose(); this.forest.dispose(); this.props.dispose(); this.cover.dispose(); this.pd.maskTex.dispose(); this.pd.roadTex.dispose(); this.pd = null; }
+  unload() { if (!this.pd) return; this.scene.remove(this.tg.mesh, this.forest.group, this.props.group, this.cover.group, this.life.group); this.life.dispose(); this.casters.remove(this.forest.shaMesh, this.props.cast); this.tg.dispose(); this.forest.dispose(); this.props.dispose(); this.cover.dispose(); this.pd.maskTex.dispose(); this.pd.roadTex.dispose(); this.pd = null; }
+  // the cloud sheet lies between the ledge and the landing, wherever you start
+  setSea() { const m = this.T.meta, k = this.K.sea, y0 = m.lz[1], y1 = this.T.exitY; if (!k) return void G.uSea.value.set(0, 100, 0, 1); const top = Math.min(y1 - 70, y0 + Math.max(k[0] < 0.3 ? 70 : 240, (y1 - y0) * k[0])); G.uSea.value.set(top, k[1], k[2], k[3]); G.uSeaA.value = k[4] ?? 1; }
   // stand somewhere else on the same mountain
-  launch(i) { const m = this.T.meta, l = m.launches[i] || m.launches[0]; Object.assign(m, pick(l)); this.T.setExit(); this.tg.uniforms.uLZ.value.set(m.ex[0], m.ex[2], m.lz[0], m.lz[2]); G.uAir.value.y = d_base(this.T); this.props.setLaunch(); this.shC = [null, null]; this.shSet = null; this.post.first = true; }
+  launch(i) { const m = this.T.meta, l = m.launches[i] || m.launches[0]; Object.assign(m, pick(l)); this.T.setExit(); this.tg.uniforms.uLZ.value.set(m.ex[0], m.ex[2], m.lz[0], m.lz[2]); G.uAir.value.y = d_base(this.T); this.setSea(); this.props.setLaunch(); this.shC = [null, null]; this.shSet = null; this.post.first = true; }
   resize(w, h) { this.vw = w; this.vh = h; }
   shadows(ex, ey, ez, fx, fz) {
     const S = G.uSun.value, y = this.T.h(ex, ez); G.uShOn.value = ey - y < 900 ? 1 : 0; if (!G.uShOn.value) return; let did = false;
@@ -70,11 +73,11 @@ export class Engine {
     const r = this.r, cam = this.cam; r.info.reset(); this.time += dt; G.uTime.value = this.time; G.uCloudS.value.z += dt * 0.0009; const px = Math.min(this.vw * this.vh, 8.3e6), w = this.vw * this.scale, h = this.vh * this.scale;
     if (this.canvas.width !== this.vw || this.canvas.height !== this.vh) r.setSize(this.vw, this.vh, false); this.post.size(w, h, this.q.msaa); cam.aspect = this.vw / this.vh; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const e = cam.matrixWorld.elements; G.uEye.value.set(e[12], e[13], e[14]);
     this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm); const fl = Math.hypot(e[8], e[10]) + 1e-6; this.shadows(e[12], e[13], e[14], -e[8] / fl, -e[10] / fl); this.pilotShadow();
-    this.tg.update(cam); this.forest.update(this.fr, e[12], e[13], e[14]); this.props.update(dt, cam, o); this.cover.update(cam);
+    this.tg.update(cam); this.forest.update(this.fr, e[12], e[13], e[14]); this.props.update(dt, cam, o); this.cover.update(cam); this.life.update(dt, cam, this.snd, this.calm);
     r.setRenderTarget(this.post.main); r.setClearColor(0, 1); r.clear(); r.render(this.scene, cam);
     // is the sun in frame and unblocked?
-    const S = G.uSun.value, v = this._v || (this._v = new THREE.Vector3()), s2 = this._s || (this._s = new THREE.Vector2()); v.set(e[12] + S.x * 1e4, e[13] + S.y * 1e4, e[14] + S.z * 1e4).project(cam); let fl2 = 0; if (v.z < 1 && Math.abs(v.x) < 1.25 && Math.abs(v.y) < 1.25 && this.T.ray(G.uEye.value, S, 5000) >= 5000) fl2 = 1; this.fl = (this.fl || 0) + (fl2 - (this.fl || 0)) * Math.min(1, dt * 7); s2.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
-    this.post.render(cam, dt, { flare: this.fl * 0.55, sun: s2, t: this.time, ...o });
+    const S = G.uSun.value, v = this._v || (this._v = new THREE.Vector3()), s2 = this._s || (this._s = new THREE.Vector2()); v.set(e[12] + S.x * 1e4, e[13] + S.y * 1e4, e[14] + S.z * 1e4).project(cam); let fl2 = 0; if (v.z < 1 && Math.abs(v.x) < 1.25 && Math.abs(v.y) < 1.25 && this.T.ray(G.uEye.value, S, 5000) >= 5000) fl2 = 1; if (v.z >= 1) this.fl = 0; this.fl = (this.fl || 0) + (fl2 - (this.fl || 0)) * Math.min(1, dt * 7); s2.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
+    this.post.render(cam, dt, { flare: this.fl * (this.K.night ? 0.05 : 0.5), sun: s2, ray: v.z < 1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(v.x), Math.abs(v.y)) - 0.9) * 1.6) * (this.K.night ? 0.25 : this.K.storm ? 0.7 : 1) : 0, exp: this.K.exp || 1, grade: this.K.grade, t: this.time, ...o });
   }
 }
 function d_base(T, p) { return T.meta.lz[1]; }

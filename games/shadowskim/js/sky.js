@@ -1,6 +1,6 @@
 // Atmosphere, sun colour and ray-marched clouds, painted once per flight into a sky map.
 import * as THREE from '../lib/three.module.min.js';
-import { G, pass, pmat } from './gl.js';
+import { G, mat, pass, pmat } from './gl.js';
 
 const ATM = /* glsl */`
 #define PI 3.14159265
@@ -17,15 +17,15 @@ vec3 atmo(vec3 d,vec3 s,float alt,float bM,out vec3 Tr){ vec3 o=vec3(0,Re+alt,0)
   Tr=ext(od,bM); return L; }
 `;
 const FS = ATM + /* glsl */`
-varying vec2 vUv; uniform vec3 uS; uniform float uAlt,uBM,uCov,uBase,uThick,uSeed,uCirrus; uniform sampler3D uN3; uniform sampler2D uN2;
+varying vec2 vUv; uniform vec3 uS; uniform float uAlt,uBM,uCov,uBase,uThick,uSeed,uCirrus,uStorm; uniform vec3 uE; uniform sampler3D uN3; uniform sampler2D uN2;
 float cov(vec2 p){ float a=textureLod(uN2,p/19000.+uSeed,0.).r*.62+textureLod(uN2,p/6400.-uSeed*1.7,0.).r*.38; return smoothstep(1.-uCov,1.-uCov+.42,a); }
 float cd(vec3 p,float hi){ float h=(p.y-uBase)/uThick; if(h<0.||h>1.)return 0.; float c=cov(p.xz); if(c<=.01)return 0.;
   float top=mix(.25,1.,c); float g=smoothstep(0.,.07,h)*smoothstep(top,top*.45,h);
   float n=textureLod(uN3,p/3900.+uSeed,0.).r; float d=clamp((n*g-(1.-c*.88))/(c*.88+.001)*1.35+(n-.5)*.22*g,0.,1.); if(d<=0.)return 0.;
   if(hi>.5){ float e=textureLod(uN3,p/860.+uSeed*2.,0.).g*.55+textureLod(uN3,p/310.,0.).g*.30+textureLod(uN3,p/120.,0.).g*.15; float er=mix(.62,.38,h); d=clamp((d-(1.-e)*er)/(1.-er),0.,1.);} return d*g; }
-void main(){ float az=(vUv.x-.5)*2.*PI, el=vUv.y*vUv.y*(PI*.5+.12)-.12; vec3 d=vec3(cos(az)*cos(el),sin(el),sin(az)*cos(el)); vec3 Tr; const float E=20.;
+void main(){ float az=(vUv.x-.5)*2.*PI, el=vUv.y*vUv.y*(PI*.5+.12)-.12; vec3 d=vec3(cos(az)*cos(el),sin(el),sin(az)*cos(el)); vec3 Tr; vec3 E=uE;
   vec3 L=atmo(d,uS,uAlt,uBM,Tr)*E;
-  vec3 sunC=ext(odTo(vec3(0,Re+uAlt+2000.,0),uS,24),uBM)*E;
+  vec3 sunC=ext(odTo(vec3(0,Re+uAlt+2000.,0),uS,24),uBM)*E; float gap=uStorm*smoothstep(.35,.98,dot(normalize(d.xz+1e-4),normalize(uS.xz)));
   if(d.y>.004){
     // high thin cloud
     float tc=7000./(d.y+.03); vec2 cp=d.xz*tc; float ci=texture(uN2,cp*vec2(1./42000.,1./15000.)+uSeed).r*.6+texture(uN2,(cp+vec2(cp.y*.3,0.))*vec2(1./15000.,1./5200.)).g*.4; ci=smoothstep(.52,.95,ci)*uCirrus*smoothstep(.01,.12,d.y);
@@ -39,38 +39,46 @@ void main(){ float az=(vUv.x-.5)*2.*PI, el=vUv.y*vUv.y*(PI*.5+.12)-.12; vec3 d=v
           float sig=.030*r; float hh=(p.y-uBase)/uThick; float be=max(exp(-od*.034),.62*exp(-od*.0085)); float pw=1.-exp(-r*8.-.35);
           vec3 li=sunC*be*pf*3.3*pw+amb*(.45+.75*hh)*.95; float a2=exp(-sig*ds); S+=T*(1.-a2)*li; wsum+=T*(1.-a2); dist+=T*(1.-a2)*t; T*=a2; if(T<.01)break; } }
       if(wsum>.001){ dist/=wsum; float f=exp(-dist/42000.); float al=(1.-T); vec3 col=S/max(al,1e-3); col=mix(L*1.05,col,f); L=mix(L,col,al*smoothstep(.0,.035,d.y)); } } }
+  if(uStorm>0.){ float g=mix(dot(L,vec3(.3,.55,.15)),dot(sunC,vec3(.3,.55,.15))*.032+.5,.93); vec2 cp=d.xz/(max(d.y,0.)+.16); float b=textureLod(uN2,cp*.21+uSeed,0.).r*.5+textureLod(uN2,cp*.63-uSeed,0.).g*.3+textureLod(uN2,cp*1.7,0.).b*.2; vec3 lid=mix(vec3(.50,.58,.70),vec3(.86,.93,1.02),smoothstep(.25,.75,b))*g*mix(.50,.30,smoothstep(0.,.6,d.y)); float open=gap*smoothstep(.20,.02,d.y+(b-.5)*.10); L=mix(L,mix(lid,L*1.15+sunC*.018,open),uStorm); }
   gl_FragColor=vec4(max(L,0.),1.); }`;
-const SUNFS = ATM + `varying vec2 vUv; uniform vec3 uS; uniform float uAlt,uBM; void main(){ gl_FragColor=vec4(ext(odTo(vec3(0,Re+uAlt,0),uS,32),uBM)*20.,1.); }`;
+const SUNFS = ATM + `varying vec2 vUv; uniform vec3 uS,uE; uniform float uAlt,uBM; void main(){ gl_FragColor=vec4(ext(odTo(vec3(0,Re+uAlt,0),uS,32),uBM)*uE,1.); }`;
 
 export class Sky {
   constructor(r, n3) {
     this.r = r;
     this.rt = new THREE.WebGLRenderTarget(2048, 1024, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, wrapS: THREE.RepeatWrapping, depthBuffer: false });
-    this.m = pmat(FS, { uS: G.uSun, uAlt: { value: 0 }, uBM: { value: 4e-6 }, uCov: { value: 0.4 }, uBase: { value: 1600 }, uThick: { value: 1300 }, uSeed: { value: 0.3 }, uCirrus: { value: 1 }, uN3: { value: n3 }, uN2: G.uN2 });
-    this.sm = pmat(SUNFS, { uS: G.uSun, uAlt: this.m.uniforms.uAlt, uBM: this.m.uniforms.uBM });
+    this.m = pmat(FS, { uS: G.uSun, uAlt: { value: 0 }, uBM: { value: 4e-6 }, uCov: { value: 0.4 }, uBase: { value: 1600 }, uThick: { value: 1300 }, uSeed: { value: 0.3 }, uCirrus: { value: 1 }, uStorm: { value: 0 }, uE: { value: new THREE.Vector3(20, 20, 20) }, uN3: { value: n3 }, uN2: G.uN2 });
+    this.sm = pmat(SUNFS, { uS: G.uSun, uE: this.m.uniforms.uE, uAlt: this.m.uniforms.uAlt, uBM: this.m.uniforms.uBM });
     this.srt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: false });
     r.initRenderTarget(this.rt); G.uSky.value = this.rt.texture;
   }
   async bake(p, tick) {
-    const u = this.m.uniforms; u.uAlt.value = p.alt; u.uBM.value = p.turb; u.uCov.value = p.cov; u.uBase.value = p.base; u.uThick.value = p.thick; u.uSeed.value = p.seed; u.uCirrus.value = p.cirrus;
+    const u = this.m.uniforms; u.uAlt.value = p.alt; u.uBM.value = p.turb; u.uCov.value = p.cov; u.uBase.value = p.base; u.uThick.value = p.thick; u.uSeed.value = p.seed; u.uCirrus.value = p.cirrus; u.uStorm.value = p.storm || 0; u.uE.value.set(...(p.night ? [1.6, 1.95, 2.5] : [20, 20, 20]));
     const N = 16, W = 2048 / N; this.rt.texture.generateMipmaps = false;
     for (let i = 0; i < N; i++) {
       if (i === N - 1) this.rt.texture.generateMipmaps = true;
       this.rt.scissorTest = true; this.rt.scissor.set(i * W, 0, W, 1024); pass(this.r, this.m, this.rt); if (tick) await tick(i / N);
     }
     pass(this.r, this.sm, this.srt); const b = new Float32Array(4); this.r.readRenderTargetPixels(this.srt, 0, 0, 1, 1, b);
-    G.uSunC.value.set(b[0], b[1], b[2]); this.r.setRenderTarget(null);
+    const k = p.sun ?? 1; G.uSunC.value.set(b[0] * k, b[1] * k, b[2] * k); this.r.setRenderTarget(null);
   }
 }
 
 export function skyDome() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-  const m = new THREE.ShaderMaterial({
-    uniforms: { ...G, uIP: { value: new THREE.Matrix4() } }, depthWrite: false, depthFunc: THREE.LessEqualDepth,
-    vertexShader: 'varying vec3 vD; uniform mat4 uIP; void main(){ vec4 p=uIP*vec4(position.xy,1.,1.); vD=p.xyz/p.w; gl_Position=vec4(position.xy,.9999999,1.); }',
-    fragmentShader: `precision highp float; varying vec3 vD; uniform sampler2D uSky; uniform vec3 uSun,uSunC; void main(){ vec3 d=normalize(vD); vec2 uv=vec2(atan(d.z,d.x)/6.2831853+.5,sqrt(clamp((asin(clamp(d.y,-1.,1.))+.12)/(1.5707963+.12),0.,1.)));
-      vec2 tx=vec2(.8/2048.,.8/1024.); vec3 c=(textureLod(uSky,uv,0.).rgb*2.+textureLod(uSky,uv+tx,0.).rgb+textureLod(uSky,uv-tx,0.).rgb+textureLod(uSky,uv+vec2(tx.x,-tx.y),0.).rgb+textureLod(uSky,uv+vec2(-tx.x,tx.y),0.).rgb)/6.; float m=dot(d,uSun); float cl=clamp(1.-(dot(c,vec3(.33))-2.2)*.0,0.,1.); c+=uSunC*(smoothstep(.99994,.99998,m)*40.+pow(max(m,0.),1800.)*.35+pow(max(m,0.),220.)*.05)*cl; gl_FragColor=vec4(min(c,vec3(900.)),1.); }`,
-  });
+  const m = mat('varying vec3 vD; uniform mat4 uIP; void main(){ vec4 p=uIP*vec4(position.xy,1.,1.); vD=p.xyz/p.w; gl_Position=vec4(position.xy,.9999999,1.); }',
+    `varying vec3 vD;
+    float hs(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+    // stars, a faint band of milky way, and curtains of green light
+    vec3 stars(vec3 d){ vec3 o=vec3(0); vec3 a=abs(d); vec3 q=a.y>a.x&&a.y>a.z?vec3(d.xz/a.y,1.+step(0.,d.y)):a.x>a.z?vec3(d.zy/a.x,3.+step(0.,d.x)):vec3(d.xy/a.z,5.+step(0.,d.z)); for(int l=0;l<2;l++){ float S=l==0?70.:150.; vec2 u=q.xy*S,i=floor(u),f=fract(u)-.5; float h=hs(vec3(i,q.z+float(l)*9.)); if(h>.86){ vec2 c=vec2(hs(vec3(i,q.z+20.)),hs(vec3(i,q.z+40.)))-.5; float e=length(f-c*.7); float b=pow((h-.86)/.14,5.)*(l==0?3.2:1.2)+.10; float tw=.75+.25*sin(uTime*(2.+h*7.)+h*90.); o+=mix(vec3(.75,.85,1.2),vec3(1.2,.95,.75),hs(vec3(i,q.z+60.)))*b*tw*smoothstep(l==0?.11:.15,.0,e); } }
+      vec3 ax=normalize(vec3(.55,.42,.72)); float mw=exp(-pow(dot(d,ax)*3.4,2.)); vec2 mu=vec2(atan(d.z,d.x),d.y*1.3); float n=textureLod(uN2,mu*.33,0.).r*.6+textureLod(uN2,mu*1.1,0.).g*.4; o+=vec3(.55,.62,.95)*mw*smoothstep(.25,.95,n)*.055; return o; }
+    vec3 aurora(vec3 d){ if(d.y<.03)return vec3(0); vec3 o=vec3(0); float j=hash12(gl_FragCoord.xy+fract(uTime)*61.); for(int i=0;i<24;i++){ float h=1.+(float(i)+j)*.034; vec2 p=d.xz/(d.y+.10)*h; vec2 w=p*.32+vec2(uTime*.006,0.); w+=(textureLod(uN2,p*.045+uTime*.0011,0.).rg-.5)*1.9; float n=textureLod(uN2,vec2(w.x*.17,w.y*.05),0.).r*.65+textureLod(uN2,vec2(w.x*.41+.3,w.y*.11-uTime*.002),0.).g*.35; float c=pow(sat(1.-abs(n-.52)*7.5),3.2); float ray=.55+.75*textureLod(uN2,vec2(w.x*2.3+n*2.,.2+uTime*.003),1.).r; float f=(float(i)+j)/24.; o+=mix(mix(vec3(.10,1.,.42),vec3(.05,.85,.75),smoothstep(.1,.5,f)),vec3(.75,.16,.95),smoothstep(.45,1.,f))*c*ray*exp(-f*1.6); } return o*.070*smoothstep(.03,.16,d.y)*(.55+.45*smoothstep(.95,.3,d.y)); }
+    void main(){ vec3 d=normalize(vD); vec2 uv=skyUV(d);
+      vec2 tx=vec2(.8/2048.,.8/1024.); vec3 c=(textureLod(uSky,uv,0.).rgb*2.+textureLod(uSky,uv+tx,0.).rgb+textureLod(uSky,uv-tx,0.).rgb+textureLod(uSky,uv+vec2(tx.x,-tx.y),0.).rgb+textureLod(uSky,uv+vec2(-tx.x,tx.y),0.).rgb)/6.; float m=dot(d,uSun);
+      if(uNight>0.){ float lum=dot(c,vec3(.33)); float clr=smoothstep(.9,.18,lum); c+=(stars(d)*clr*smoothstep(-.01,.12,d.y)+aurora(d)*mix(.35,1.,clr))*uNight; float mr=acos(clamp(m,-1.,1.)); vec3 X=normalize(cross(uSun,vec3(0,1,0))),Y=cross(X,uSun); vec2 mq=vec2(dot(d,X),dot(d,Y))/.0125; float ml=length(mq); c+=vec3(1.,.97,.9)*(smoothstep(1.,.93,ml)*(5.5-3.*smoothstep(.35,.7,textureLod(uN2,mq*.11+.2,0.).r))+exp(-mr*26.)*.22+exp(-mr*6.)*.05); }
+      else c+=uSunC*(smoothstep(.99994,.99998,m)*40.+pow(max(m,0.),1800.)*.35+pow(max(m,0.),220.)*.05);
+      c*=1.+uFlash*(2.5+2.*textureLod(uN2,d.xz/(d.y+.3)*.3,0.).r);
+      gl_FragColor=vec4(min(cloudSea(c,d,9e4),vec3(900.)),1.); }`, { uIP: { value: new THREE.Matrix4() } }, { depthWrite: false, depthFunc: THREE.LessEqualDepth });
   const s = new THREE.Mesh(g, m); s.frustumCulled = false; s.renderOrder = 50;
   s.onBeforeRender = (r, sc, cam) => { const e = cam.matrixWorld.clone(); e.setPosition(0, 0, 0); m.uniforms.uIP.value.copy(e).multiply(cam.projectionMatrixInverse); };
   return s;
