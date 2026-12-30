@@ -90,7 +90,7 @@ function roadMat(M,def){if(def.surface)return looseMat(M,def);
   const m=new THREE.MeshStandardMaterial({map:M.asphalt.map,normalMap:M.asphalt.nrm,normalScale:new THREE.Vector2(.9,.9),roughness:.9,metalness:0,envMapIntensity:.6,vertexColors:true});
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,{tN:{value:M.noise.map},tG:{value:M.grass.map},uWet:U.wet,uT:U.time});
     s.vertexShader='attribute vec3 rd;varying vec3 vR;varying vec3 vW;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvR=rd;vW=position;');
-    s.fragmentShader='uniform sampler2D tN,tG;uniform float uWet;varying vec3 vR,vW;float pud,rH;uniform float uT;\n'+PEB+BUMP+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    s.fragmentShader='uniform sampler2D tN,tG;uniform float uWet;varying vec3 vR,vW;float pud,rH;vec2 rip;uniform float uT;\n'+PEB+BUMP+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
      vec3 n1=texture2D(tN,vR.xy/vec2(5.3,9.1)).rgb,n2=texture2D(tN,vR.xy/vec2(1.3,1.7)).rgb,n3=texture2D(tN,vec2(vR.x/9.,vR.y/61.)).rgb;
      float ad=abs(vR.x);
      float trk=exp(-pow((ad-.80)/.34,2.));
@@ -108,10 +108,10 @@ function roadMat(M,def){if(def.surface)return looseMat(M,def);
      float ej=vR.z+(n2.g-.5)*.34+(n1.r-.5)*.5;float dirt=smoothstep(.36,.02,ej);
      vec4 gg=texture2D(tG,vW.xz/2.7);
      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.115,.092,.062)*(.5+.9*n2.b),gg.rgb*.9,smoothstep(.12,-.06,ej)),dirt);
-     pud=uWet*smoothstep(.53,.68,n3.g*.45+n1.b*.55+trk*.06)*.92*(1.-dirt);
+     pud=uWet*smoothstep(.53,.68,n3.g*.45+n1.b*.55+trk*.06)*.92*(1.-dirt);rip=vec2(0.);if(uWet>.5&&near1>.01){for(int i=0;i<2;i++){vec2 g=vR.xy*(i==0?3.1:4.7)+float(i)*7.3,id=floor(g),h=hh(id+.5);float t=fract(uT*(.9+.5*h.x)+h.y);vec2 d=fract(g)-.3-.4*h;float l=length(d),w=smoothstep(.05,.0,abs(l-t*.42))*(1.-t);rip+=d/max(l,.01)*w*(.35+.65*pud);}rip*=near1;}
      diffuseColor.rgb*=mix(1.,.50,uWet);diffuseColor.rgb*=1.-.35*pud;`)
-     .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(.90,.46,uWet);roughnessFactor=mix(roughnessFactor,.045,pud);')
-     .replace('#include <normal_fragment_maps>','vec3 nb=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nb,max(pud,smoothstep(20.,90.,length(vViewPosition))*.7)));normal=bump(normal,vViewPosition,rH*(1.-pud),smoothstep(40.,5.,length(vViewPosition)));')};
+     .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(.90,.36-.10*exp(-pow((abs(vR.x)-.80)/.34,2.)),uWet);roughnessFactor=mix(roughnessFactor,.045,pud);')
+     .replace('#include <normal_fragment_maps>','vec3 nb=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nb,max(pud,smoothstep(20.,90.,length(vViewPosition))*.7)));normal=bump(normal,vViewPosition,rH*(1.-pud),smoothstep(40.,5.,length(vViewPosition)));if(uWet>.5)normal=normalize(normal+(viewMatrix*vec4(rip.x,0.,rip.y,0.)).xyz*.55);')};
   return m}
 
 // gravel and packed snow: two worn ruts, a loose crown between them, soft edges
@@ -274,7 +274,7 @@ export function buildWorld(T,M,F,q){
   const inst=(ck,kind,a)=>{for(const[g,m,range,cast]of K[kind]){const N=a.m.length/16,im=new THREE.InstancedMesh(g,m,N);im.instanceMatrix.array.set(a.m);im.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(a.c),3);if(m===barkM||m===wBark)im.instanceColor=null;im.castShadow=!!cast;im.receiveShadow=true;if(m.userData.depth)im.customDepthMaterial=m.userData.depth;im.computeBoundingSphere();ck.g.add(im);ck.items.push([im,range])}};
   for(const ck of chunks){for(const k in ck.inst)inst(ck,k,ck.inst[k]);ck.inst=null}
   if(rg.sea){const m=new THREE.MeshStandardMaterial({color:0x0b2a33,roughness:.16,metalness:0,envMapIntensity:1.15});m.onBeforeCompile=s=>{Object.assign(s.uniforms,{uT:U.time,tN:{value:M.noise.map}});s.vertexShader='varying vec3 vW;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
-      s.fragmentShader='uniform float uT;uniform sampler2D tN;varying vec3 vW;float wv(vec2 p){return texture2D(tN,p/43.+uT*vec2(.010,.006)).r+.55*texture2D(tN,p/17.-uT*vec2(.012,.017)).g+.30*texture2D(tN,p/6.1+uT*vec2(.03,-.02)).b;}\n'+s.fragmentShader.replace('#include <normal_fragment_maps>',`{float d=length(vViewPosition),e=.35+d*.004,a=wv(vW.xz);vec3 nw=normalize(vec3((a-wv(vW.xz+vec2(e,0.)))*.9/e,1.,(a-wv(vW.xz+vec2(0.,e)))*.9/e)*vec3(smoothstep(1400.,60.,d),1.,smoothstep(1400.,60.,d)));normal=normalize((viewMatrix*vec4(nw,0.)).xyz);}`).replace('#include <map_fragment>',`float cr=wv(vW.xz);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.030,.17,.18),smoothstep(.85,1.15,cr)*.55);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75,.8,.8),smoothstep(1.20,1.30,cr)*.7);`)};
+      s.fragmentShader='uniform float uT;uniform sampler2D tN;varying vec3 vW;float wv(vec2 p){return texture2D(tN,p/43.+uT*vec2(.010,.006)).r+.55*texture2D(tN,p/17.-uT*vec2(.012,.017)).g+.30*texture2D(tN,p/6.1+uT*vec2(.03,-.02)).b;}\n'+s.fragmentShader.replace('#include <normal_fragment_maps>',`{float d=length(vViewPosition),e=.35+d*.004,a=wv(vW.xz);vec3 nw=normalize(vec3((a-wv(vW.xz+vec2(e,0.)))*.9/e,1.,(a-wv(vW.xz+vec2(0.,e)))*.9/e)*vec3(smoothstep(1400.,60.,d),1.,smoothstep(1400.,60.,d)));normal=normalize((viewMatrix*vec4(nw,0.)).xyz);}`).replace('#include <map_fragment>',`float cr=wv(vW.xz);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.030,.17,.18),smoothstep(.85,1.15,cr)*.55);{float ft=texture2D(tN,vW.xz/3.1+uT*.02).g*.6+texture2D(tN,vW.xz/1.1-uT*.03).r*.4,st=texture2D(tN,vec2(vW.x/9.,vW.z/90.)+uT*.004).b;float cv=smoothstep(1.06,1.34,cr+(ft-.5)*.32)+.35*smoothstep(.64,.80,st);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.84,.85),clamp(cv,0.,1.)*smoothstep(.34,.62,ft)*.85);diffuseColor.rgb*=.82+.36*texture2D(tN,vW.xz/310.+uT*.002).r;}`)};
     const g=new THREE.PlaneGeometry(6400,6400);g.rotateX(-Math.PI/2);const s=new THREE.Mesh(g,m);s.position.set((B.x0+B.x1)/2,0,(B.z0+B.z1)/2);root.add(s)}
   U.snow.value=rg.snow||0;
   props(T,M,chunks,sm,r,put,free,shd);
@@ -354,7 +354,9 @@ export function makeSky(){
     float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<6;i++){s+=a*n(p);p=p*2.03+vec2(3.1,1.7);a*=.5;}return s;}
     void main(){vec3 v=normalize(d);float y=max(v.y,0.);vec3 c=mix(hor,zen,pow(y,.55));float s=max(0.,dot(v,normalize(sd)));
      vec2 q=v.xz/(v.y+.16)*1.25+t*.004;float a=fb(q+fb(q*.7)*.8),b=fb(q*2.1+7.);float m=smoothstep(1.-cov,1.25-cov*.72,a*.75+b*.25);
-     vec3 cc=mix(dk,cl,smoothstep(.25,.75,1.-a*.6+b*.35-.18));cc+=sc*pow(s,6.)*.25*(1.-m*.6);
-     c=mix(c,cc,m*smoothstep(-.02,.22,v.y));c+=sc*(pow(s,900.)*18.+pow(s,24.)*.22)*(1.-m*.88);
+     // each cloud is lit from the sun's side: compare it with itself a little nearer the sun
+     vec2 sq=normalize(sd).xz/(max(normalize(sd).y,.12)+.16)*1.25,dq=(sq-q);dq*=.22/max(length(dq),.22);float a2=fb(q+dq+fb((q+dq)*.7)*.8),lit=clamp(.55+(a-a2)*2.6,0.,1.),dn=smoothstep(1.-cov,1.35-cov*.72,a*.75+b*.25);
+     vec3 cc=mix(dk,cl,smoothstep(.25,.75,1.-a*.6+b*.35-.18)*.55+lit*.55);cc*=mix(1.06,.80,dn*(1.-lit));cc+=sc*pow(s,6.)*(.30+.45*(1.-dn))*(1.-m*.4)+sc*lit*.05;
+     c=mix(c,cc,m*smoothstep(-.02,.22,v.y));{float ci=fb(v.xz/(v.y+.3)*vec2(2.2,.55)+9.);c=mix(c,cl*1.02,smoothstep(.52,.86,ci)*.38*(1.-m)*smoothstep(.05,.35,v.y)*step(cov,.9));}c+=sc*(pow(s,900.)*18.+pow(s,24.)*.22+pow(s,5.)*.05)*(1.-m*.88);
      c=mix(c,gnd,smoothstep(.0,-.12,v.y));gl_FragColor=vec4(c,1.);}`});
   const mesh=new THREE.Mesh(new THREE.SphereGeometry(10,40,24),m);mesh.frustumCulled=false;mesh.renderOrder=-10;return mesh}
