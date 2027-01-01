@@ -262,7 +262,64 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c0d10;color:#eceae4;
   /* what the menu can listen in on: keys, mouse and pads before the game, sound on its way out, 3D drawing, and the names under which the game keeps its progress */
   const hooks = { input: null, pads: null, audio: null };
   for (const t of ['keydown', 'keyup', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'wheel', 'contextmenu']) addEventListener(t, e => { if (hooks.input) hooks.input(e); }, { capture: true, passive: false });
-  if (navigator.getGamepads) { const g0 = navigator.getGamepads.bind(navigator); try { navigator.getGamepads = () => hooks.pads ? hooks.pads(g0()) : g0(); } catch (e) { } hooks.pads0 = g0; }
+  /* ---------- controllers ----------
+     Games look for a controller in the first place, with its buttons where an Xbox one has them. Here that is made true for every controller:
+     - The one that is picked up is the first one. A wheel, a headset or a second pad that lies there unused never takes its place, and a pad that drops out and comes back gets its old place again.
+     - Older and cheaper makes, which the browser only knows by button numbers, get their buttons and sticks put in the usual places.
+     - A stick that does not come back to the middle quite (under 10%) counts as let go.
+     - Both sticks pressed in for half a second opens the options, where everything can be reached with the controller too. */
+  const pads = (() => {
+    const g0 = navigator.getGamepads && navigator.getGamepads.bind(navigator); if (!g0) return null;
+    const rest = new Map(), places = [], told = new Map(), UP = { pressed: false, touched: false, value: 0 }, DN = { pressed: true, touched: true, value: 1 }, NONE = [null, null, null, null];
+    const raw = () => { try { return [...g0()].filter(p => p && p.connected !== false && p.buttons); } catch (e) { return []; } };
+    const axis = (p, i) => +p.axes[i] || 0, real = p => p.buttons.length >= 6 && p.axes.length >= 2;
+    // where a make without the usual layout keeps things. Triggers that are sticks rest at -1, or at 0 until they are first touched
+    const hat = v => { if (!(v >= -1.05 && v <= 1.05)) return [0, 0]; const n = Math.round((v + 1) * 3.5) % 8; return [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]][n]; };
+    const usual = (p, r) => {
+      const n = p.axes.length, B = i => p.buttons[i] || UP, trig = i => { const v = axis(p, i); if (v !== 0) r['t' + i] = 1; const k = r['t' + i] ? Math.max(0, (v + 1) / 2) : 0; return { pressed: k > .3, touched: k > .02, value: k }; };
+      const sony = /054c|playstation|dualshock|dualsense|wireless controller/i.test(p.id), nin = /057e|nintendo|switch pro|joy-con/i.test(p.id);
+      let o = nin ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] : [1, 2, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11], ax = [0, 1, 2, 3], d = [0, 0], t = null;             // left, bottom, right, top: how nearly every plain USB controller counts its buttons
+      if (n >= 10) { ax = [0, 1, 2, 5]; d = hat(axis(p, 9)); }                                                                                      // Windows: the D-pad is one number on the tenth axis
+      else if (n >= 7) { o = sony ? [0, 1, 3, 2, 4, 5, 6, 7, 8, 9, 11, 12] : [0, 1, 2, 3, 4, 5, -1, -1, 6, 7, 9, 10]; ax = [0, 1, 3, 4]; d = [axis(p, 6), axis(p, 7)]; t = [trig(2), trig(5)]; }      // Linux
+      else if (p.buttons.length < 16) d = [axis(p, 0), axis(p, 1)].map(v => Math.abs(v) > .9 ? v : 0);                                               // a small one with no sticks, only a D-pad
+      const b = o.map(i => i < 0 ? UP : B(i)), has = n < 7 && p.buttons.length >= 16; if (t) { b[6] = t[0]; b[7] = t[1]; }
+      b[12] = d[1] < -.5 ? DN : has ? B(12) : UP; b[13] = d[1] > .5 ? DN : has ? B(13) : UP; b[14] = d[0] < -.5 ? DN : has ? B(14) : UP; b[15] = d[0] > .5 ? DN : has ? B(15) : UP; b[16] = B(16);
+      return { b, a: ax.map(i => Math.max(-1, Math.min(1, axis(p, i)))) };
+    };
+    const calm = a => { let c = null; for (let i = 0; i + 1 < a.length && i < 4; i += 2) if ((a[i] || a[i + 1]) && Math.abs(a[i]) < .1 && Math.abs(a[i + 1]) < .1) { c = c || [...a]; c[i] = c[i + 1] = 0; } return c; };
+    const dress = (p, at) => {
+      const r = rest.get(p.index) || {}, m = p.mapping === 'standard' ? null : usual(p, r), c = calm(m ? m.a : p.axes); if (!m && !c && p.index === at) return p;
+      return { id: p.id, index: at, connected: true, mapping: 'standard', timestamp: p.timestamp, axes: c || (m ? m.a : p.axes), buttons: m ? m.b : p.buttons, vibrationActuator: p.vibrationActuator, hapticActuators: p.hapticActuators };
+    };
+    const sort = L => {
+      for (const p of L) { let r = rest.get(p.index); if (!r || r.id !== p.id) rest.set(p.index, r = { id: p.id, ax: [...p.axes], used: false }); if (!r.used && real(p) && (p.buttons.some(b => b.pressed || b.value > .5) || p.axes.some((v, i) => i < 9 && Math.abs(v - r.ax[i]) > .45 && Math.abs(v) > .45))) { r.used = true; let k = places.findIndex(q => q && q.gone && q.id === p.id); if (k < 0) k = places.findIndex(q => q && q.gone); if (k < 0) k = places.length; places[k] = { i: p.index, id: p.id, gone: false }; } }
+      for (const i of [...rest.keys()]) if (!L.some(p => p.index === i && p.id === rest.get(i).id)) { rest.delete(i); for (const q of places) if (q.i === i) q.gone = true; }
+    };
+    let now = null, at0 = -1e9; const view = () => {                                            // asked for many times a frame, worked out once
+      const n = time.now0(); if (!now || n - at0 > 3 || n < at0) { now = make(); at0 = n; } return now.slice();
+    };
+    const make = () => {
+      const L = raw(); if (L.length) go(); sort(L); const out = NONE.slice(); if (!L.length) return out; let any = false;
+      places.forEach((q, k) => { const p = !q.gone && L.find(p => p.index === q.i); if (p) { any = true; out[k] = dress(p, k); } });
+      if (!any) { const p = L.find(p => real(p) && p.mapping === 'standard') || L.find(real); if (p) out[0] = dress(p, 0); }                 // nobody has pressed anything yet: show the likeliest one
+      return out;
+    };
+    // the word that a controller came or went is passed on when it is in its place, with the same number the game finds it under
+    const fix = (e, v) => { try { Object.defineProperty(e, 'gamepad', { configurable: true, value: v }); } catch (x) { } }, tell = (n, v) => { const e = new Event(n); fix(e, v); e.__ours = true; window.dispatchEvent(e); };
+    const news = () => { const V = view(); V.forEach((p, k) => { if (p && told.get(k) !== p.id) { told.set(k, p.id); tell('gamepadconnected', p); } }); for (const [k, id] of [...told]) if (!V[k]) { told.delete(k); tell('gamepaddisconnected', { id, index: k, connected: false, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array(17).fill(UP), vibrationActuator: null, hapticActuators: [] }); } };
+    for (const n of ['gamepadconnected', 'gamepaddisconnected']) addEventListener(n, e => { if (e.__ours) return; e.stopImmediatePropagation(); now = null; news(); go(); }, true);
+    // a game that starts to listen after the first button press is told as well
+    const add0 = window.addEventListener; window.addEventListener = function (n, f, o) { const r = add0.call(this || window, n, f, o); if (n === 'gamepadconnected' && f && told.size && (!this || this === window)) wait(() => { for (const p of view()) if (p && told.has(p.index)) { const e = new Event(n); fix(e, p); try { typeof f === 'function' ? f.call(window, e) : f.handleEvent(e); } catch (x) { console.error(x); } } }, 0); return r; };
+    let on = false, both = 0, t0 = 0; function go() { if (!on) { on = true; raf(look); } }
+    const look = t => {
+      const L = raw(); if (!L.length) { on = false; news(); return; } raf(look); if (document.hidden) return; if (t - t0 > 90) { t0 = t; news(); }
+      const p = view().find(p => p && p.buttons[10] && p.buttons[11] && p.buttons[10].pressed && p.buttons[11].pressed); if (!p) { both = 0; return; }
+      if (!both) both = t; else if (both > 0 && t - both > 500) { both = -1; if (!BOSS && HOTKEY !== 'none') menu && menu.isOpen() ? api.close() : api.open(); }
+    };
+    wait(() => { if (raw().length) go(); }, 300);
+    return { view, raw };
+  })();
+  if (pads) { try { navigator.getGamepads = () => { const L = pads.view(); return hooks.pads ? hooks.pads(L) : L; }; } catch (e) { } hooks.pads0 = pads.view; }
   const taps = [], tap = { all: taps }; if (window.AudioNode) {
     const A = AudioNode.prototype, c0 = tap.connect = A.connect, d0 = tap.disconnect = A.disconnect, of = ctx => { let t = taps.find(x => x.ctx === ctx); if (!t) { t = { ctx, in: ctx.createGain(), nodes: [] }; t.in.__sk = true; c0.call(t.in, ctx.destination); taps.push(t); if (hooks.audio) hooks.audio(t); } return t; };
     A.connect = function (d, ...a) { if (d && !this.__sk && this.context instanceof (window.AudioContext || window.webkitAudioContext) && d === this.context.destination) { c0.call(this, of(this.context).in, a[0] || 0); return d; } return c0.call(this, d, ...a); };
