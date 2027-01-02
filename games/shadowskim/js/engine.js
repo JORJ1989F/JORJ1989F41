@@ -63,8 +63,8 @@ export class Engine {
     const S = G.uSun.value, y = this.T.sol ? Math.max(this.T.h(ex, ez), ey - 500) : this.T.h(ex, ez); G.uShOn.value = this.T.sol || ey - y < 900 ? 1 : 0; if (!G.uShOn.value) return; let did = false;
     for (let i = 0; i < 2; i++) {
       const R = this.shR[i], cx = ex + fx * R * 0.55, cz = ez + fz * R * 0.55, c = this.shC[i]; if (c && Math.hypot(c.x - cx, c.z - cz) < R * (i ? 0.16 : 0.10) && Math.abs(c.y - y) < R * 0.5) continue; if (did && c) continue;
-      const cy = this.T.sol && this.T.sol.sd(ex, ey, ez, 90) < 46 ? ey - R * 0.45 : Math.min(this.T.h(cx, cz), ey); this.shC[i] = { x: cx, y, z: cz }; if (!this.shSet || Math.hypot(this.shSet.x - cx, this.shSet.z - cz) > 60) { this.shSet = { x: cx, z: cz }; this.forest.shadowSet(cx, cz, 760); }
-      const cam = this.shCam[i]; cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R; cam.position.set(cx + S.x * 3000, cy + S.y * 3000, cz + S.z * 3000); cam.up.set(0, 1, 0); cam.lookAt(cx, cy, cz); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+      const cy = this.T.sol && this.T.sol.sd(ex, ey, ez, 90) < 46 ? ey - R * 0.45 : Math.min(this.T.h(cx, cz), ey); this.shC[i] = { x: cx, y, z: cz };
+      const cam = this.shCam[i]; cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R; cam.position.set(cx + S.x * 3000, cy + S.y * 3000, cz + S.z * 3000); cam.up.set(0, 1, 0); cam.lookAt(cx, cy, cz); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); this.forest.shadowSet(cx, cy, cz, 760, R, cam.matrixWorld.elements);
       const m = (i ? G.uMB : G.uMA).value; m.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); this.r.setRenderTarget(this.sh[i]); this.r.clear(); this.r.render(this.casters, cam); did = true;
     }
   }

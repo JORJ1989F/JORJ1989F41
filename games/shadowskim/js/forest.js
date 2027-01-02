@@ -138,10 +138,15 @@ export class Forest {
     for (let j = Math.max(0, b0); j <= Math.min(M - 1, b1); j++) for (let i = Math.max(0, a0); i <= Math.min(M - 1, a1); i++) { const k = j * M + i; for (let q = start[k]; q < start[k + 1]; q++) { const o = q * 4, w = data[o + 3], h = Math.floor(w / 4) / 8, dx = data[o] - ex, dy = data[o + 1] + h / 2 - ey, dz = data[o + 2] - ez; if (dx * dx + dy * dy + dz * dz > near * near) continue; const s = Math.floor(w % 4); if (cn[s] >= 600) continue; this.nearMesh[s].geometry.attributes.aT.array.set(data.subarray(o, o + 4), cn[s]++ * 4); } }
     this.nearMesh.forEach((m, s) => { m.geometry.instanceCount = cn[s]; m.visible = cn[s] > 0; m.geometry.attributes.aT.needsUpdate = true; }); this.n = n; this.nn = cn[0] + cn[1] + cn[2];
   }
-  shadowSet(x, z, rad) {
-    const { M, C, off, data, start } = this, arr = this.sha.attributes.aT.array, cap = arr.length / 4; let n = 0;
-    for (let j = Math.max(0, Math.floor((z - rad - off) / C)); j <= Math.min(M - 1, Math.floor((z + rad - off) / C)); j++) for (let i = Math.max(0, Math.floor((x - rad - off) / C)); i <= Math.min(M - 1, Math.floor((x + rad - off) / C)); i++) { const k = j * M + i, a = start[k], c = Math.min(start[k + 1] - a, cap - n); if (c > 0) { arr.set(data.subarray(a * 4, (a + c) * 4), n * 4); n += c; } }
-    this.sha.instanceCount = n; this.sha.attributes.aT.needsUpdate = true;
+  // the trees whose shadows can fall inside this shadow picture, and no others. m is the matrix of the eye in the sun, R half the picture's width
+  shadowSet(x, y, z, rad, R, m) {
+    const { M, C, off, data, start } = this, arr = this.sha.attributes.aT.array, cap = arr.length / 4, pad = this.tall * 2 + 3; let n = 0;
+    for (let j = Math.max(0, Math.floor((z - rad - off) / C)); j <= Math.min(M - 1, Math.floor((z + rad - off) / C)); j++) for (let i = Math.max(0, Math.floor((x - rad - off) / C)); i <= Math.min(M - 1, Math.floor((x + rad - off) / C)); i++) {
+      const k = j * M + i, a = start[k], c = Math.min(start[k + 1] - a, cap - n); if (c <= 0) continue; const h = (this.top[k] - this.bot[k]) / 2, dx = off + (i + 0.5) * C - x, dy = this.bot[k] + h - y, dz = off + (j + 0.5) * C - z;
+      if (Math.abs(m[0] * dx + m[1] * dy + m[2] * dz) > R + pad + Math.abs(m[0]) * C / 2 + Math.abs(m[1]) * h + Math.abs(m[2]) * C / 2 || Math.abs(m[4] * dx + m[5] * dy + m[6] * dz) > R + pad + Math.abs(m[4]) * C / 2 + Math.abs(m[5]) * h + Math.abs(m[6]) * C / 2) continue;
+      arr.set(data.subarray(a * 4, (a + c) * 4), n * 4); n += c;
+    }
+    const at = this.sha.attributes.aT; this.sha.instanceCount = n; at.clearUpdateRanges(); if (n) { at.addUpdateRange(0, n * 4); at.needsUpdate = true; }
   }
   // the nearest trunk to a point, if its branches reach there
   at(p) {
