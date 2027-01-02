@@ -85,7 +85,7 @@ export class Forest {
   // Scatter trees over the map. T is the terrain, mask the baked forest density.
   async plant(T, place, mask, tick) {
     this.autumn = place.cForest[0] > place.cForest[1] * 1.3; const E = T.E0, C = 96, M = this.M = Math.floor(E / C), R = rng(place.seed * 1e6), gap = this.q.gap; this.C = C; this.E = E; const per = Math.floor(C / gap), cap = 520000; const d = new Float32Array(cap * 4); this.start = new Uint32Array(M * M + 1); let n = 0; const mt = mask.data, W = mask.width; const [w0, w1] = place.trees; const tmp = [];
-    const [h0, h1] = place.treeH; this.top = new Float32Array(M * M); this.bot = new Float32Array(M * M); const off = -M * C / 2; this.off = off;
+    const [h0, h1] = place.treeH; this.tall = h1 * 0.5 + 2; this.top = new Float32Array(M * M); this.bot = new Float32Array(M * M); const off = -M * C / 2; this.off = off;
     for (let j = 0; j < M; j++) {
       for (let i = 0; i < M; i++) {
         this.start[j * M + i] = n; tmp.length = 0; let lo = 1e9, hi = -1e9;
@@ -126,10 +126,10 @@ export class Forest {
     this.sm = mat(`attribute vec4 aT; varying vec3 vU; void main(){ ${dec} vec3 c=aT.xyz+vec3(0,hgt*.5,0); vec3 v=uSun; vec3 r=normalize(vec3(v.z,0.,-v.x)); vec3 u=cross(v,r); vec3 p=c+(r*position.x+u*position.y)*hgt*1.08; float fa=mod(floor(fract(atan(v.z,v.x)/6.2831853+rn)*8.+.5),8.); float el=floor(clamp(asin(v.y)/1.396*3.+.5,0.,3.)); vU=vec3((vec2(position.xy+.5)+vec2(fa,el))/vec2(8.,4.),sp); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`, `uniform sampler2DArray uCA; varying vec3 vU; void main(){ if(texture(uCA,vU).a<.4)discard; gl_FragColor=vec4(1); }`, u, { side: THREE.DoubleSide });
     this.shaMesh = new THREE.Mesh(this.sha, this.sm); this.shaMesh.frustumCulled = false; this.box = new THREE.Box3(); this.list = [];
   }
-  update(fr, ex, ey, ez) {
+  update(fr, ex, ey, ez, sky) {
     const { M, C, off, data, start } = this, far = this.q.far, arr = this.far.attributes.aT.array, cap = arr.length / 4; let n = 0; const L = this.list; L.length = 0;
     const i0 = Math.max(0, Math.floor((ex - far - off) / C)), i1 = Math.min(M - 1, Math.floor((ex + far - off) / C)), j0 = Math.max(0, Math.floor((ez - far - off) / C)), j1 = Math.min(M - 1, Math.floor((ez + far - off) / C));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * M + i, a = start[k], c = start[k + 1] - a; if (!c) continue; const x = off + i * C, z = off + j * C; const dx = Math.max(x - ex, 0, ex - x - C), dz = Math.max(z - ez, 0, ez - z - C), dy = Math.max(this.bot[k] - ey, 0, ey - this.top[k]); const d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > far) continue; this.box.min.set(x - 6, this.bot[k], z - 6); this.box.max.set(x + C + 6, this.top[k], z + C + 6); if (!fr.intersectsBox(this.box)) continue; L.push([d, a, c]); }
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * M + i, a = start[k], c = start[k + 1] - a; if (!c) continue; const x = off + i * C, z = off + j * C; const dx = Math.max(x - ex, 0, ex - x - C), dz = Math.max(z - ez, 0, ez - z - C), dy = Math.max(this.bot[k] - ey, 0, ey - this.top[k]); const d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > far) continue; this.box.min.set(x - 6, this.bot[k], z - 6); this.box.max.set(x + C + 6, this.top[k], z + C + 6); if (!fr.intersectsBox(this.box) || sky && sky.hides(x - 6, z - 6, x + C + 6, z + C + 6, this.top[k] + this.tall)) continue; L.push([d, a, c]); }
     L.sort((a, b) => a[0] - b[0]);
     for (const [d, a, c] of L) { const f = d < far * 0.28 ? 1 : 1 - 0.62 * (d - far * 0.28) / (far * 0.72); const m = Math.min(cap - n, Math.ceil(c * f)); if (m <= 0) break; arr.set(data.subarray(a * 4, (a + m) * 4), n * 4); n += m; }
     const at = this.far.attributes.aT; at.clearUpdateRanges(); at.addUpdateRange(0, n * 4); at.needsUpdate = true; this.far.instanceCount = n;
