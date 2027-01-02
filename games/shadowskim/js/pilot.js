@@ -61,6 +61,15 @@ function build() {
 }
 let BODY = null; export function setBody(b) { BODY = b; }
 let GEO = null;
+// Lighter copies of the body for when it is farther away: fewer triangles over the same points, each with the most any point of the surface moves (metres).
+let LODS = null; export const PILOTS = new Set();
+export function setLods(b) { LODS = b; }
+function lighter() {
+  const out = [{ e: 0, g: GEO }]; try { const H = new Uint32Array(LODS, 0, 14), n = H[3], c0 = H[4]; if (H[0] !== 0x4c4f4431 || H[1] !== GEO.attributes.position.count || H[2] !== GEO.index.count) return out; const B = new Uint8Array(LODS); let o = 20 + n * 12;
+    for (let l = 0; l < n; l++) { const m = c0 + H[5 + l * 3], ix = new Uint32Array(m); ix.set(GEO.index.array.subarray(0, c0)); /* the suit itself stays whole: its folds live in its points */ let p = 0; for (let i = c0; i < m; i++) { let z = 0, k = 1, c; do { c = B[o++]; z += (c & 127) * k; k *= 128; } while (c & 128); p += z & 1 ? -(z + 1) / 2 : z / 2; ix[i] = p; } const g = new THREE.BufferGeometry(); for (const k in GEO.attributes) g.setAttribute(k, GEO.attributes[k]); g.setIndex(new THREE.BufferAttribute(ix, 1)); out.push({ e: H[7 + l * 3] / 1e6, g }); }
+  } catch (e) { } return out;
+}
+let BODIES = null; const body = most => { let g = GEO; for (const l of BODIES) if (l.e <= most) g = l.g; return g; };
 
 const POSE = /* glsl */`
 attribute vec2 aP,aQ; uniform float uFoot; varying vec2 vQ; uniform vec4 uPose; uniform vec4 uFlap; uniform mat4 uM; uniform vec2 uAsy; varying vec3 vN,vW,vL; varying vec2 vU; varying vec3 vK; varying float vCut; uniform float uNoWing;
@@ -113,14 +122,16 @@ void main(){ float pt=vK.x; if(vCut>0.)discard; if(uGhost>0.&&fract(52.9829189*f
 
 export class Pilot {
   constructor(id, opt = {}) {
-    GEO = GEO || build(); this.id = id; const L = LOOK[id]; this.tex = new THREE.CanvasTexture(suitCanvas(id, opt.size || 1024)); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8; const C = h => ({ value: new THREE.Color(h) });
+    GEO = GEO || build(); BODIES = BODIES || lighter(); PILOTS.add(this); this.id = id; const L = LOOK[id]; this.tex = new THREE.CanvasTexture(suitCanvas(id, opt.size || 1024)); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8; const C = h => ({ value: new THREE.Color(h) });
     this.u = { uGhost: { value: 0 }, uPose: { value: new THREE.Vector4(0, 1, 0.4, -1) }, uFoot: { value: 0 }, uFlap: { value: new THREE.Vector4(1, 0, 0, 0) }, uAsy: { value: new THREE.Vector2() }, uM: { value: new THREE.Matrix4() }, uTx: { value: this.tex }, cH: C(L.helmet), cH2: C(L.h2), cR: C(L.rig), uNoWing: { value: 0 }, uHide: { value: 0 }, uWetS: { value: 0 }, uLit: { value: 1 }, uRag: { value: 0 }, uB: { value: [...Array(11)].map(() => new THREE.Matrix4()) } };
     this.mat = mat(POSE, SKIN, this.u, { side: THREE.DoubleSide }); this.group = new THREE.Group(); this.body = new THREE.Mesh(GEO, this.mat); this.body.frustumCulled = false; this.body.renderOrder = 2; this.group.add(this.body);
-    this.white = mat(POSE, 'varying float vCut; void main(){ if(vCut>0.)discard; gl_FragColor=vec4(1); }', this.u, { side: THREE.DoubleSide }); this.sbody = new THREE.Mesh(GEO, this.white); this.sbody.frustumCulled = false; this.ss = new THREE.Scene(); this.ss.add(this.sbody);
+    this.white = mat(POSE, 'varying float vCut; void main(){ if(vCut>0.)discard; gl_FragColor=vec4(1); }', this.u, { side: THREE.DoubleSide }); this.sbody = new THREE.Mesh(body(0.0025), this.white); /* a shadow dot is 14 mm wide */ this.sbody.frustumCulled = false; this.ss = new THREE.Scene(); this.ss.add(this.sbody);
     this.canopy = new Canopy(L.can); this.group.add(this.canopy.group); this.ss.add(this.canopy.cast); this.pos = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.qt = new THREE.Quaternion(); this.m = new THREE.Matrix4(); this.first = true; this.headLook = 0; this.arm = 1.2; this.leg = 0.3; this.arch = 0; this.foot = 0;
     this.F = new THREE.Vector3(0, 0, 1); this.U = new THREE.Vector3(0, 1, 0);
   }
   castShadow(r, cam) { r.render(this.ss, cam); }
+  // dot: how wide one dot of the picture is at the nearest part of the body. No point moves by more than a quarter of that
+  detail(dot) { this.body.geometry = body(dot * 0.25); }
   // pose the model from a tumbling body
   ragPose(rag, dt, lit, f) {
     const u = this.u; u.uRag.value = 1; rag.B.forEach((m, i) => u.uB.value[i].copy(m)); this.pos.copy(rag.x[0]); u.uM.value.makeTranslation(this.pos.x, this.pos.y, this.pos.z); u.uFlap.value.set(cl(rag.speed / 45, .02, 1.2), 0, 0, 0); u.uLit.value = lit; this.first = true; this.F.copy(rag.x[1]).sub(rag.x[0]).normalize(); if (f && (f.phase === 'down')) this.canopy.update(f, this, dt, lit); else { this.canopy.group.visible = false; this.canopy.cast.visible = false; }
@@ -150,7 +161,7 @@ export class Pilot {
     const q2 = this.q2 || (this.q2 = new THREE.Quaternion()), q3 = this.q3 || (this.q3 = new THREE.Quaternion()); q2.copy(this.q); if (f.phase === 'fly' && (f.spinR || f.spinP)) { if (f.spinR) q2.multiply(q3.setFromAxisAngle(Z.set(0, 0, 1), -f.spinR)); if (f.spinP) q2.multiply(q3.setFromAxisAngle(X.set(1, 0, 0), f.spinP)); }
     this.pos.set(f.p.x, f.p.y, f.p.z); if (f.phase === 'stand') this.pos.y += 0.10; this.u.uPose.value.set(this.arm, this.leg, this.arch, this.headLook); this.u.uFlap.value.set(flap, droop, 0, 0); this.u.uM.value.makeRotationFromQuaternion(q2).setPosition(this.pos); this.F.set(0, 0, 1).applyQuaternion(this.q); this.U.set(0, 1, 0).applyQuaternion(this.q); this.u.uLit.value = lit; this.canopy.update(f, this, dt, lit);
   }
-  dispose() { this.tex.dispose(); this.mat.dispose(); this.white.dispose(); this.canopy.dispose(); }
+  dispose() { PILOTS.delete(this); this.tex.dispose(); this.mat.dispose(); this.white.dispose(); this.canopy.dispose(); }
 }
 
 // ---------- parachute

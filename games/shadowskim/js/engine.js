@@ -11,6 +11,7 @@ import { Props } from './props.js';
 import { Cover } from './cover.js';
 import { Life } from './life.js';
 import { Struct } from './struct.js';
+import { PILOTS } from './pilot.js';
 
 export const QUALITY = {
   low: { name: 'Light', lq: 1, lod: 3.2, disp: 0.8, tex: 512, rock: 1024, aniso: 2, card: 96, gap: 6.4, trees: 60000, near: 34, far: 1500, msaa: 2, shadow: 1024, cover: 0.3, maxPx: 2.1e6 },
@@ -82,7 +83,7 @@ export class Engine {
     this.dtl = dt; this.post.on.ao = this.q.lod > 3.5 ? 1 : 0;
     const r = this.r, cam = this.cam; r.info.reset(); this.time += dt; G.uTime.value = this.time; G.uCloudS.value.z += dt * 0.0009; const px = Math.min(this.vw * this.vh, 8.3e6), w = this.vw * this.scale, h = this.vh * this.scale;
     if (this.canvas.width !== this.vw || this.canvas.height !== this.vh) r.setSize(this.vw, this.vh, false); this.post.size(w, h, this.q.msaa); cam.aspect = this.vw / this.vh; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const e = cam.matrixWorld.elements; G.uEye.value.set(e[12], e[13], e[14]);
-    this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm); const fl = Math.hypot(e[8], e[10]) + 1e-6; this.shadows(e[12], e[13], e[14], -e[8] / fl, -e[10] / fl); this.pilotShadow();
+    this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm); const fl = Math.hypot(e[8], e[10]) + 1e-6; this.shadows(e[12], e[13], e[14], -e[8] / fl, -e[10] / fl); this.pilotShadow(); for (const p of PILOTS) p.detail(Math.max(0.01, Math.hypot(p.pos.x - e[12], p.pos.y - e[13], p.pos.z - e[14]) - 1.25) * 2 / cam.projectionMatrix.elements[5] / h);
     this.tg.update(cam); this.forest.update(this.fr, e[12], e[13], e[14], this.tg.skyline); this.props.update(dt, cam, o); this.cover.update(cam); this.life.update(dt, cam, this.snd, this.calm); this.struct?.update(dt);
     this.glow(e[12], e[13], e[14]); r.setRenderTarget(this.post.main); r.setClearColor(0, 1); r.clear(); r.render(this.scene, cam);
     // is the sun in frame and unblocked?

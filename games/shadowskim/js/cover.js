@@ -12,7 +12,7 @@ const col = c => ({ value: new THREE.Color().setRGB(...c) });
 export class Cover {
   constructor(E, place) {
     this.group = new THREE.Group(); const R = rng(77), k = E.q.cover, tex = E.lib, mask = E.tg.uniforms.uMask, road = E.tg.uniforms.uRoad; const lv = E.tg.uniforms.uLv; this.list = [];
-    const inst = (g, n) => { const a = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) a[i] = R(); const G2 = new THREE.InstancedBufferGeometry(); for (const q in g.attributes) G2.setAttribute(q, g.attributes[q]); G2.setIndex(g.index); G2.setAttribute('aS', new THREE.InstancedBufferAttribute(a, 4)); G2.instanceCount = n; return G2; };
+    const inst = (g, n) => { const a = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) a[i] = R(); const G2 = new THREE.InstancedBufferGeometry(); for (const q in g.attributes) G2.setAttribute(q, g.attributes[q]); G2.setIndex(g.index); const b = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); b.setUsage(THREE.DynamicDrawUsage); G2.setAttribute('aS', b); G2.instanceCount = 0; G2.userData = { a, n, x: new Float32Array(n).fill(1e9), z: new Float32Array(n).fill(1e9), y: new Float32Array(n), on: new Uint8Array(n) }; return G2; };
     const add = (g, m) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = 7; this.group.add(x); this.list.push(x); return x; };
     // stones
     const st = weld(new THREE.IcosahedronGeometry(1, 3)), P = st.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); const n = 0.72 + 0.2 * Math.sin(x * 3.1 + y * 2.3) * Math.cos(z * 2.7 - x) + 0.14 * Math.sin(y * 6.1 + z * 5.2) + 0.1 * Math.cos(x * 7.7 + z * 3.1); const c = v => Math.sign(v) * Math.pow(Math.abs(v), 0.72); P.setXYZ(i, c(x) * n, c(y) * n * 0.72, c(z) * n); } st.computeVertexNormals();
@@ -29,8 +29,23 @@ export class Cover {
     const bg = new THREE.BufferGeometry(), bp = [], bn = [], bu = [], bi = []; const r2 = rng(4); for (let i = 0; i < 16; i++) { const a = r2() * 6.28, e = r2() * 1.1, dx = Math.cos(a) * Math.cos(e), dy = Math.sin(e), dz = Math.sin(a) * Math.cos(e), b = bp.length / 3, L = 0.75 + r2() * 0.35, sx = -Math.sin(a), sz = Math.cos(a); for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k2 = (u - 0.5) * L; bp.push(dx * L * v + sx * k2, dy * L * v * 0.8, dz * L * v + sz * k2); bn.push(dx * 0.7, 0.7 + dy, dz * 0.7); bu.push(u, v); } bi.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(bn, 3)); bg.setAttribute('uv', new THREE.Float32BufferAttribute(bu, 2)); bg.setIndex(bi);
     this.shrub = add(inst(bg, Math.round(4200 * k)), mat(WRAP + `uniform vec4 uLv; uniform sampler2D uRoad; void main(){ vec4 nf; vec3 m; float hb; vec3 p=place(nf,m,hb); float Ny=sqrt(max(1.-dot(nf.xy,nf.xy),.001)); float s=length(nf.xy)/Ny; float d=distance(p,uEye); float rd=textureLod(uRoad,p.xz/uHS.x+.5,0.).r*16.; float pn=textureLod(uN2,p.xz/130.,0.).g; float on=step(aS.w,smoothstep(.35,.62,pn)*.8)*step(.12,s)*step(s,1.5)*step(m.g,.45)*step(uWater+1.,hb)*step(8.,rd)*step(hb,uLv.x+260.); on*=smoothstep(uT*.5,uT*.36,d); float h=mix(.5,1.9,aS.z)*on; float a=aS.w*50.; float c=cos(a),q=sin(a); vec3 v=position*vec3(h*1.2,h,h*1.2); v.xz=mat2(c,q,-q,c)*v.xz; vec3 n=normal; n.xz=mat2(c,q,-q,c)*n.xz; vW=p+v-vec3(0,.05,0); vN=n; vU=uv; vI=vec4(nf.z,nf.w,d,aS.z); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); if(on<.02)gl_Position=vec4(0,0,-9,1); }`, '#define TONE 2.1\n' + LIT,
       { uMask: mask, uRoad: road, uT: { value: 260 }, uLv: lv, uTx: { value: place.trees[2] > 0.4 ? tex.leaf : tex.pine }, c1: col(place.cForest), c2: col(place.gen && place.cGrass[0] > .13 ? place.cForest.map(v => v * 2.2) : place.cGrass) }, { side: THREE.DoubleSide, alphaToCoverage: true }));
-    this.T = E.T;
+    this.T = E.T; this.mask = E.pd.mask; this.fr = E.fr; this.stone.userData = { R: 4, kind: 1 }; this.grass.userData = { R: 1.6, kind: 0 }; this.shrub.userData = { R: 4, kind: 2 };
   }
-  update(cam) { const e = cam.matrixWorld.elements, up = e[13] - this.T.h(e[12], e[14]); this.grass.visible = up < 34; this.stone.visible = up < 130; this.shrub.visible = up < 140; }
+  update(cam) { const e = cam.matrixWorld.elements, up = e[13] - this.T.h(e[12], e[14]); this.grass.visible = up < 34; this.stone.visible = up < 130; this.shrub.visible = up < 140; for (const m of this.list) if (m.visible) this.gather(m, e[12], e[14]); }
+  // Each tuft and stone keeps its place on the ground until the camera has moved on. Only the ones in view are handed to the graphics chip.
+  gather(m, ex, ez) {
+    const D = m.geometry.userData, { a, n, x, z, y, on } = D, T = m.material.uniforms.uT.value, h = T / 2 + 0.5, { R, kind } = m.userData, at = m.geometry.attributes.aS, o = at.array, P = this.fr.planes; let k = 0;
+    for (let i = 0, j = 0; i < n; i++, j += 4) {
+      const qx = a[j] * T, qz = a[j + 1] * T, px = qx + Math.floor((ex - qx) / T + 0.5) * T, pz = qz + Math.floor((ez - qz) / T + 0.5) * T, dx = px - ex, dz = pz - ez; if (dx * dx + dz * dz > h * h) continue;
+      if (Math.abs(px - x[i]) > 0.01 || Math.abs(pz - z[i]) > 0.01) { x[i] = px; z[i] = pz; y[i] = this.T.ground(px, pz); on[i] = this.may(kind, a[j + 3], px, y[i], pz) ? 1 : 0; } if (!on[i]) continue;
+      let out = false; for (let q = 0; q < 4; q++) { const p = P[q], c = p.normal; if (c.x * px + c.y * y[i] + c.z * pz + p.constant < -R) { out = true; break; } } if (out) continue;
+      o[k] = a[j]; o[k + 1] = a[j + 1]; o[k + 2] = a[j + 2]; o[k + 3] = a[j + 3]; k += 4;
+    }
+    m.geometry.instanceCount = k / 4; at.clearUpdateRanges(); if (k) { at.addUpdateRange(0, k); at.needsUpdate = true; }
+  }
+  // could anything grow or lie here at all? The shader has the last word, this only rules out what is certain
+  may(kind, r, x, y, z) {
+    if (y < this.T.water - 0.5) return false; if (kind !== 1) return true; const M = this.mask, E = this.T.E0; if (Math.max(Math.abs(x), Math.abs(z)) > E * 0.49) return r * 0.97 <= 0.42; const u = (x / E + 0.5) * M.width - 0.5, v = (z / E + 0.5) * M.height - 0.5, i = Math.floor(u), j = Math.floor(v); let g = 0; for (let b = 0; b < 2; b++) for (let c = 0; c < 2; c++) { const q = (Math.min(M.height - 1, Math.max(0, j + b)) * M.width + Math.min(M.width - 1, Math.max(0, i + c))) * 4 + 1; if (M.data[q] > g) g = M.data[q]; } return r * 0.97 <= Math.max(g / 255 * 1.3, 0.4) + 0.02;
+  }
   dispose() { this.list.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); }
 }
